@@ -17,9 +17,11 @@ const SURFACE_MOTION = "transition-transform duration-surface ease-[var(--motion
 // D4 패인이 열리면(데스크톱·태블릿) 패널 자리가 레일 + min(720px, 50vw)로 넓어진다.
 export const PANE_SHELL_WIDTH = "calc(min(720px, 50vw) + var(--dashboard-rail-width))";
 
-export function shellInsetRight(mode, open, pane = false) {
+// card: 레일 옆에 인스펙터 카드(360px + 사이 8px)가 떠 있으면 HUD도 그만큼 비킨다.
+export function shellInsetRight(mode, open, pane = false, card = false) {
   if (mode === "phone") return "0px";
   if (pane) return PANE_SHELL_WIDTH;
+  if (!open && card) return "calc(var(--dashboard-rail-width) + 368px)";
   if (mode === "desktop" && open) return "var(--dashboard-panel-width)";
   return "var(--dashboard-rail-width)";
 }
