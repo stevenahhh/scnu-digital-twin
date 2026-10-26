@@ -47,6 +47,7 @@ export async function chips(ctx) {
     const s = getComputedStyle(el);
     return {
       text: qa.txt(el),
+      name: qa.txt(el.querySelector(".line-clamp-2")) || null,
       rect: qa.r(el),
       px: qa.eff(el),
       weight: Number(s.fontWeight),
@@ -148,8 +149,10 @@ export async function sceneRegion(ctx) {
   return { x: canvas.x, y: canvas.y, w: Math.max(0, right - canvas.x), h: canvas.h };
 }
 
+// Chips carry a code badge ("C1 도서관"), so the name is matched the way Browser.tap/center match it: the whole text or
+// the name element (.line-clamp-2).
 export async function chipByText(ctx, text) {
-  return (await chips(ctx)).find((chip) => chip.text === text) ?? null;
+  return (await chips(ctx)).find((chip) => chip.text === text || chip.name === text) ?? null;
 }
 
 export function roofBox(chip) {
