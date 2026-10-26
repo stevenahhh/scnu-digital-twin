@@ -233,6 +233,7 @@ function Dashboard() {
                   onSelection={selection.selectBuilding}
                   onBuildingSelect={selectFromEnergy}
                   refreshKey={plans.overlayRefreshKey}
+                  selectedBuildingId={selection.selectedBuildingId}
                 />
               )}
             />
