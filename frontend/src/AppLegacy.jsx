@@ -209,6 +209,9 @@ function Dashboard() {
               data={popup.data}
               loading={popup.loading}
               error={popup.error}
+              errorDetail={popup.errorDetail}
+              onRetry={popup.retry}
+              lastData={popup.lastData}
               title={selection.selectedId ? selection.selectedTitle || selection.selectedId : selection.selectedId}
               onClose={flow.closeMicroclimate}
             />
