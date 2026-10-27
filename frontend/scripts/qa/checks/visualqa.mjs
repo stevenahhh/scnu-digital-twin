@@ -347,6 +347,12 @@ export const VISUALQA_CHECKS = [
     states: { D: ["S08", "S07", "S01", "S05"], P: ["S08", "S06", "S01"] }, mutates: true,
     async run(ctx) {
       // The phone time card rests as a chip (W5); the row's probes include its ticks, so open it the way a user would.
+      // An earlier check in the same replay may have raised the sheet over it: lower the sheet first (패널 닫기 -> peek).
+      if (ctx.viewport === "P" && (await ctx.inPage((qa) => qa.one("[data-qa=dashboard-panel]")?.getAttribute("data-detent") !== "peek"))
+        && (await ctx.b.center('[aria-label="패널 닫기"]'))) {
+        await ctx.b.tap('[aria-label="패널 닫기"]');
+        await ctx.sleep(800);
+      }
       if (await ctx.b.center("[data-qa=time-chip]")) {
         await ctx.b.tap("[data-qa=time-chip]");
         await ctx.sleep(600);
