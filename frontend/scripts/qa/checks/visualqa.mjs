@@ -344,8 +344,13 @@ export const VISUALQA_CHECKS = [
     },
   }),
   defineCheck("V-Q-20", {
-    states: { D: ["S08", "S07", "S01", "S05"], P: ["S08", "S06", "S01"] },
+    states: { D: ["S08", "S07", "S01", "S05"], P: ["S08", "S06", "S01"] }, mutates: true,
     async run(ctx) {
+      // The phone time card rests as a chip (W5); the row's probes include its ticks, so open it the way a user would.
+      if (await ctx.b.center("[data-qa=time-chip]")) {
+        await ctx.b.tap("[data-qa=time-chip]");
+        await ctx.sleep(600);
+      }
       const items = await textItems(ctx, "[data-qa=dashboard-panel] *, [data-qa=time-slider] *, [role=dialog] *", { maxPx: 14, limit: 200 });
       const worst = worstContrast(contrasts(ctx, items));
       return result(items.length > 0 && worst && worst.ratio >= 4.5, { probes: items.length, worst }, "every probe >= 4.5:1 (ticks and the count badge included)");
