@@ -7,6 +7,7 @@ import {
   HOOKS, chips, contrasts, defineCheck, exists, hueDistance, hueOf, intersection, missingHook, panelAlpha, panelInfo,
   parseCssColor, pixelDiff, result, sceneRegion, textItems, worstContrast,
   openPanelSection,
+  contrastAgainst,
 } from "./common.mjs";
 
 const D = ["D"];
@@ -358,7 +359,10 @@ export const VISUALQA_CHECKS = [
         await ctx.sleep(600);
       }
       const items = await textItems(ctx, "[data-qa=dashboard-panel] *, [data-qa=time-slider] *, [role=dialog] *", { maxPx: 14, limit: 200 });
-      const worst = worstContrast(contrasts(ctx, items));
+      // Pixels from a fresh frame: this replay changes the page (opened sections, the chip), so the frame captured before
+      // the checks would not match the text boxes measured now.
+      const frame = await ctx.screenshot();
+      const worst = worstContrast(items.map((item) => ({ text: item.text, px: item.px, ratio: contrastAgainst(frame, item.box, ctx.scale, item.color) })));
       return result(items.length > 0 && worst && worst.ratio >= 4.5, { probes: items.length, worst }, "every probe >= 4.5:1 (ticks and the count badge included)");
     },
   }),
