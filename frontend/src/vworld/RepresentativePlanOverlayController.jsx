@@ -103,7 +103,7 @@ export function RepresentativePlanOverlayController({
     {/* 에너지 피드가 끊긴 동안 그 알림·다시 시도는 피드 상태 줄(패널 또는 HUD) 하나뿐이다: 여기는 원인 한 줄만 둔다. */}
     {state.status === "error" && feedDown && (
       <p role="status" data-qa="overlay-feed-deferred" className="break-keep px-2 pb-1 text-caption text-ink-muted">
-        대표 설치 계획을 불러오지 못했습니다 · 에너지 연결이 돌아오면 다시 불러옵니다
+        에너지 연결을 기다리는 중 · 돌아오면 대표 설치 계획을 다시 불러옵니다
       </p>
     )}
     {state.status === "error" && !feedDown && (
