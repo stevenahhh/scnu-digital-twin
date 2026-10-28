@@ -464,8 +464,15 @@ export const GAP_CHECKS = [
         : lib.rect.y + lib.rect.h + 24;
       const roof = lib.anchor ? { x: lib.anchor.x - 20, y: lib.anchor.y + 6, w: 40, h: 30 } : roofBox(lib);
       await ctx.b.mouse("mouseMoved", x, y, 0);
+      // Hold at least the row's 300 ms, then keep holding (bounded) until the hover tint reaches the roof: a loaded
+      // renderer can draw the tinted frame after 300 ms, and one screenshot at a fixed delay then misses it.
       await ctx.sleep(300);
-      const after = await ctx.screenshot();
+      let after = await ctx.screenshot();
+      const tintDeadline = Date.now() + 3000;
+      while (Date.now() < tintDeadline && pixelDiff(before, after, roof, ctx.scale) <= 0.02) {
+        await ctx.sleep(150);
+        after = await ctx.screenshot();
+      }
       const lib2 = await chipByText(ctx, "도서관");
       const tabs1 = await ctx.inPage((qa) => qa.all("[data-qa^=dashboard-tab-]").length + qa.all("[data-qa=selection-inspector]").length);
       await ctx.b.mouse("mouseMoved", 5, 5, 0);
@@ -554,8 +561,12 @@ export const GAP_CHECKS = [
         const sizes = qa.all("button[data-qa=campus-label]").filter(qa.visible).map((el) => parseFloat(getComputedStyle(el.querySelector("[data-qa=label-chip]") ?? el).fontSize));
         const panel = qa.one("[data-qa=dashboard-panel]");
         const pager = qa.one("[data-qa=tour-pager]");
+        const layer = qa.one("[data-qa=campus-label-layer]");
         return {
           presenting: qa.one("[data-qa=campus-hud]")?.getAttribute("data-presenting") === "true",
+          // The label layer applies the presentation chip size in its next render frame, which a loaded renderer may not
+          // have drawn yet when the HUD already presents (null: no label layer).
+          labelLayerPresenting: layer ? layer.getAttribute("data-presentation") === "true" : null,
           toolbar: Boolean(qa.all("[data-qa=camera-view-menu]").find(qa.visible)),
           panelVisible: Boolean(panel && qa.visible(panel) && panel.getAttribute("aria-hidden") !== "true"),
           panelOpen: panel?.getAttribute("data-open") ?? null,
@@ -581,7 +592,7 @@ export const GAP_CHECKS = [
       const deadline = Date.now() + 4000;
       while (Date.now() < deadline && !(await ctx.inPage((qa) => qa.one("[data-qa=camera-tour-toggle]")?.getAttribute("aria-pressed") === "true"))) await ctx.sleep(150);
       await ctx.b.key("p");
-      let on = await until((m) => m.presenting && m.pager !== null);
+      let on = await until((m) => m.presenting && m.pager !== null && m.labelLayerPresenting !== false);
       // Chip text scales with a transition: read it once two samples agree.
       for (let i = 0; i < 20; i += 1) {
         await ctx.sleep(150);
