@@ -23,20 +23,22 @@ export function useTrafficFeed() {
     let active = true;
     let timer;
     let failures = 0;
-    // 앞 요청 시작에서 이번 시작까지(장애 중 간격이 줄지 않게: nextPollWait).
-    let previousGap = 0;
+    // 앞 요청을 실제로 시작한 시각. 앞 시작에서 이번 시작까지 실제 간격을 nextPollWait에 넘겨 장애 중 간격이 줄지 않게 한다:
+    // 계획한 간격을 넘기면 타이머가 늦게 깨어난 만큼(부하 중) 다음 간격이 앞보다 짧아질 수 있다.
+    let lastStartedAt = null;
 
     const poll = async () => {
       clearTimeout(timer);
       if (isBrowserOffline()) return;
       const startedAt = Date.now();
+      const previousGap = failures > 0 && lastStartedAt !== null ? startedAt - lastStartedAt : 0;
+      lastStartedAt = startedAt;
       const next = await fetchTrafficOnce(fetch, `${VISION_API_URL}/api/traffic`);
       if (!active) return;
       setResult({ ...next, lastUpdatedAt: new Date() });
       failures = next.state === "offline" ? failures + 1 : 0;
       clearTimeout(timer);
-      const { wait, gap } = nextPollWait({ failures, startedAt, completedAt: Date.now(), previousGap, backoff: TRAFFIC_FEED_BACKOFF });
-      previousGap = failures > 0 ? gap : 0;
+      const { wait } = nextPollWait({ failures, startedAt, completedAt: Date.now(), previousGap, backoff: TRAFFIC_FEED_BACKOFF });
       if (!isBrowserOffline()) timer = setTimeout(poll, wait);
     };
     const goOffline = () => {
@@ -46,13 +48,11 @@ export function useTrafficFeed() {
     const goOnline = () => {
       setPaused(false);
       failures = 0;
-      previousGap = 0;
       poll();
     };
 
     pollNowRef.current = () => {
       failures = 0;
-      previousGap = 0;
       poll();
     };
     window.addEventListener("offline", goOffline);
