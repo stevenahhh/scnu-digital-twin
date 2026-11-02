@@ -54,11 +54,14 @@ import json
 import math
 import sys
 from collections import defaultdict
+from dataclasses import asdict, dataclass
 
 import cv2
 import numpy as np
 import shapely
 from shapely import LineString, Polygon, make_valid, unary_union
+from shapely.affinity import rotate, translate
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize
 
 FLAT_NZ = math.cos(math.radians(10))
@@ -130,6 +133,66 @@ def plan_area2(tri):
 def plan_of(T):
     keep = [Polygon(tri[:, :2]) for tri in T if abs(plan_area2(tri)) > 0.01]
     return tidy(unary_union(keep)) if keep else Polygon()
+
+
+@dataclass(frozen=True, slots=True)
+class RigidRegistration:
+    """Rotation about the source centroid, followed by translation (metres)."""
+    dx: float
+    dy: float
+    rotDeg: float
+    residual_m: float
+    origin: tuple[float, float]
+
+
+def fit_lod4_plan(plan: BaseGeometry, footprint: BaseGeometry) -> RigidRegistration:
+    """Deterministic multiscale rigid IoU fit, rotation restricted to +/-3 degrees."""
+    origin = (plan.centroid.x, plan.centroid.y)
+    source = plan.simplify(0.02, preserve_topology=True)
+    target = footprint.simplify(0.02, preserve_topology=True)
+    pose = [target.centroid.x - origin[0], target.centroid.y - origin[1], 0.0]
+
+    def placed(candidate: list[float]) -> BaseGeometry:
+        return translate(rotate(source, candidate[2], origin=origin), candidate[0], candidate[1])
+
+    def score(candidate: list[float]) -> float:
+        overlap = placed(candidate).intersection(target).area
+        return overlap / (source.area + target.area - overlap)
+
+    best = score(pose)
+    for distance, angle in [(2.0, 1.0), (0.5, 0.25), (0.1, 0.05), (0.02, 0.01), (0.004, 0.002)]:
+        for _ in range(64):
+            next_pose, next_score = pose, best
+            for axis, step in enumerate([distance, distance, angle]):
+                for direction in [-1, 1]:
+                    candidate = pose.copy()
+                    candidate[axis] += direction * step
+                    if abs(candidate[2]) > 3.0 + 1e-12:
+                        continue
+                    value = score(candidate)
+                    if value > next_score + 1e-12:
+                        next_pose, next_score = candidate, value
+            if next_pose is pose:
+                break
+            pose, best = next_pose, next_score
+    fitted = placed(pose)
+    distances = []
+    for a, b in [(fitted, target), (target, fitted)]:
+        for line in shapely.get_parts(a.boundary):
+            count = max(8, math.ceil(512 * line.length / a.length))
+            points = shapely.line_interpolate_point(line, np.linspace(0, line.length, count, endpoint=False))
+            distances.extend(shapely.distance(points, b.boundary).tolist())
+    residual = float(np.sqrt(np.mean(np.square(distances))))
+    return RigidRegistration(*pose, residual, origin)
+
+
+def registered_soup(soup: Soup, fit: RigidRegistration) -> Soup:
+    """Move every roof, wall and soffit together; heights remain unchanged."""
+    angle = math.radians(fit.rotDeg)
+    rotation = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
+    triangles = soup.T.copy()
+    triangles[:, :, :2] = (triangles[:, :, :2] - fit.origin) @ rotation.T + fit.origin + [fit.dx, fit.dy]
+    return Soup(triangles)
 
 
 # ---------------------------------------------------------------- horizontal slices
@@ -933,9 +996,10 @@ def main():
     out = []
     for j, b in enumerate(buildings):
         label = b.get("label") or ""
-        record = {"key": b["key"], "lod4Models": sorted(models[i]["name"] for i in owners.get(j, [])), "flags": []}
+        record = {"key": b["key"], "lod4Models": sorted(models[i]["name"] for i in owners.get(j, [])), "flags": [], "lod4Residual_m": None}
         footprint = [(Polygon(p["outer"], p["holes"]), p["heightMetres"] + DEFAULT_PARAPET) for p in b["parts"]]
         masses = []
+        registration = None
         if owners.get(j):
             ms = owners[j]
             reach = max(shared[i][1] for i in ms)
@@ -944,6 +1008,10 @@ def main():
             soup = Soup(np.concatenate([soups[i].T for i in ms]))
             soup = soup.subset(shapely.contains_xy(dom, soup.T[:, :, 0].mean(axis=1), soup.T[:, :, 1].mean(axis=1)))
             if len(soup.T):
+                plan = plan_of(soup.T[soup.nz > UP_NZ])
+                if not plan.is_empty:
+                    registration = fit_lod4_plan(plan, foot[j])
+                    soup = registered_soup(soup, registration)
                 wallz = soup.T[np.abs(soup.nz) < 0.26][:, :, 2].ravel()
                 ground = float(np.percentile(wallz, 2)) if len(wallz) else float(soup.T[:, :, 2].min())
                 terrain = Terrain(b["terrain"])
@@ -951,6 +1019,8 @@ def main():
                 if others:
                     reach_dom = foot[j].buffer(reach)
                     wide = Soup(np.concatenate([soups[i].T for i in ms]))
+                    if registration is not None:
+                        wide = registered_soup(wide, registration)
                     wide = wide.subset(shapely.contains_xy(reach_dom, wide.T[:, :, 0].mean(axis=1), wide.T[:, :, 1].mean(axis=1)))
                     owners_here = [j, *others]
 
@@ -1017,6 +1087,20 @@ def main():
             record["flags"].append(f"LOD4 masses rejected: photo IoU {iou_lod4} against {iou_footprint} for the current footprint")
         if use_lod4:
             storey = classify(masses, b.get("floors") or 0, label, b.get("tower"))
+            # Keep a 5 mm serialization margin within the required 0.3 m envelope.
+            # Core/canopy geometry keeps the same rigid fit but is not footprint-clipped.
+            envelope = foot[j].buffer(0.295)
+            masses = [
+                {**m, "poly": piece}
+                for m in masses
+                for piece in polys(shapely.set_precision(m["poly"].intersection(envelope) if m["kind"] in {"main", "wing", "podium", "tower"} else m["poly"], 0.001))
+                if piece.area >= 0.01
+            ]
+            if registration is not None:
+                record["registration"] = asdict(registration)
+                record["lod4Residual_m"] = registration.residual_m
+                if registration.residual_m > 1:
+                    print(f"WARNING {b['key']}: LOD4 registration residual {registration.residual_m:.3f} m", file=sys.stderr)
             record["source"] = "VWorld LOD4 mesh (slices and roof pieces)"
             record["storeyMetres"] = round(storey, 2)
             record["masses"] = [mass_out(m) for m in sorted(masses, key=lambda m: (m["base"] > 0, -m["poly"].area))]

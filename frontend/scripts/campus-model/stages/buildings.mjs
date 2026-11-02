@@ -1639,6 +1639,7 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     for (const building of [...selectableBuildings, ...campusBuildings]) {
       const form = forms.get(formKey(building));
       if (!form) continue;
+      if (form.lod4Residual_m > 1) console.warn(`WARNING ${formKey(building)}: LOD4 registration residual ${form.lod4Residual_m.toFixed(3)} m`);
       building.form = form;
       if (form.masses.every((m) => m.fromFootprint)) continue;
       formOriginals = building.parts;

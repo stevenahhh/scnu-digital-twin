@@ -193,6 +193,8 @@ export async function writeBuildingForms() {
       footprintSource: named.get(r.key)?.footprintSource ?? null,
       source: r.source,
       lod4Models: r.lod4Models,
+      lod4Residual_m: r.lod4Residual_m,
+      ...(r.registration ? { registration: r.registration } : {}),
       ...(r.storeyMetres ? { storeyMetres: r.storeyMetres } : {}),
       lean: r.lean,
       leanPrior: r.leanPrior,
