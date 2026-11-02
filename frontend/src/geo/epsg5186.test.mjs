@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   D4_ANCHOR,
   D4_ANCHOR_TM,
-  D4_SCENE,
+  D4_SCENE_ANCHOR,
   GRID_CONVERGENCE_DEG,
   SCENE_UNITS_PER_METRE,
   SOURCE_MODEL_OFFSET,
@@ -22,12 +22,14 @@ import {
 } from './epsg5186.mjs';
 
 // The pre-module frame (lib/frame.mjs before the EPSG:5186 switch), copied verbatim as a fixture.
+const V1_SCENE_ANCHOR = { x: 46.513, z: -266.574 };
+const FRAME_TRANSLATION = [2.034, 1.532]; // frameV2.mjs measured residual, rounded constants
 const OLD_LAT0_RAD = (D4_ANCHOR.latitude * Math.PI) / 180;
 const OLD_M_LAT = 111132.92 - 559.82 * Math.cos(2 * OLD_LAT0_RAD) + 1.175 * Math.cos(4 * OLD_LAT0_RAD);
 const OLD_M_LON = 111412.84 * Math.cos(OLD_LAT0_RAD) - 93.5 * Math.cos(3 * OLD_LAT0_RAD);
 function oldModelToGeo(x, z) {
-  const east = (x + SOURCE_MODEL_OFFSET.x - D4_SCENE.x) / SCENE_UNITS_PER_METRE;
-  const north = -(z + SOURCE_MODEL_OFFSET.z - D4_SCENE.z) / SCENE_UNITS_PER_METRE;
+  const east = (x + SOURCE_MODEL_OFFSET.x - V1_SCENE_ANCHOR.x) / SCENE_UNITS_PER_METRE;
+  const north = -(z + SOURCE_MODEL_OFFSET.z - V1_SCENE_ANCHOR.z) / SCENE_UNITS_PER_METRE;
   return [D4_ANCHOR.longitude + east / OLD_M_LON, D4_ANCHOR.latitude + north / OLD_M_LAT];
 }
 const OLD_EXTENT = { minX: -2, maxX: 502, minZ: -376, maxZ: 2 };
@@ -62,10 +64,10 @@ test('(c) pixel mapping uses the top-left pixel centre of the 34702020 world fil
   assert.ok(Math.abs(E - 243500.3) < 1e-9 && Math.abs(N - 264000.7) < 1e-9);
 });
 
-test('(d) the D4 anchor lands on its unchanged scene position', () => {
+test('(d) the simulation anchor lands at the Frame v2 transform origin', () => {
   const [x, z] = tmToScene(...D4_ANCHOR_TM);
-  assert.ok(Math.abs(x - (D4_SCENE.x - SOURCE_MODEL_OFFSET.x)) < 1e-9, `x ${x}`);
-  assert.ok(Math.abs(z - (D4_SCENE.z - SOURCE_MODEL_OFFSET.z)) < 1e-9, `z ${z}`);
+  assert.ok(Math.abs(x - (D4_SCENE_ANCHOR.x - SOURCE_MODEL_OFFSET.x)) < 1e-9, `x ${x}`);
+  assert.ok(Math.abs(z - (D4_SCENE_ANCHOR.z - SOURCE_MODEL_OFFSET.z)) < 1e-9, `z ${z}`);
   const [E, N] = sceneToTm(x, z);
   assert.ok(Math.abs(E - D4_ANCHOR_TM[0]) < 1e-9 && Math.abs(N - D4_ANCHOR_TM[1]) < 1e-9);
 });
@@ -80,7 +82,7 @@ test('(e) the D4 anchor is the simulation origin', () => {
   assert.ok(Math.abs(lon - 127.478) < 1e-9 && Math.abs(lat - 34.968) < 1e-9);
 });
 
-test('(f) EXTENT corners move < 0.05 m against the old equirectangular frame', () => {
+test('(f) EXTENT corners differ from v1 only by the measured frame translation', () => {
   const corners = [
     [OLD_EXTENT.minX, OLD_EXTENT.minZ],
     [OLD_EXTENT.maxX, OLD_EXTENT.minZ],
@@ -89,11 +91,25 @@ test('(f) EXTENT corners move < 0.05 m against the old equirectangular frame', (
   ];
   for (const [x, z] of corners) {
     const [nx, nz] = tmToScene(...wgs84ToTm(...oldModelToGeo(x, z)));
-    const residualM = Math.hypot(nx - x, nz - z) / SCENE_UNITS_PER_METRE;
+    const residualM = Math.hypot(nx - x - FRAME_TRANSLATION[0], nz - z - FRAME_TRANSLATION[1]) / SCENE_UNITS_PER_METRE;
     assert.ok(residualM < 0.05, `corner ${x},${z}: ${residualM.toFixed(4)} m`);
   }
 });
 
 test('scene axes follow true north: grid convergence at D4 is about -0.27 deg', () => {
   assert.ok(Math.abs(GRID_CONVERGENCE_DEG + 0.273) < 0.005, `${GRID_CONVERGENCE_DEG}`);
+});
+
+test('the GIS D4 bbox centre coincides with its original scene centre', () => {
+  // fetch/frameV2.mjs on lab, record 133154 and public/uni.glb.
+  const actual = tmToScene(243507.2124942176, 263879.32050787995);
+  const expected = [46.51332723884707, -266.5741379078058];
+  assert.ok(Math.hypot(...actual.map((n, i) => n - expected[i])) < 1e-3, `${actual} != ${expected}`);
+});
+
+test('scene/TM affine round trips stay below one nanometre', () => {
+  for (const point of [[243507.2124942176, 263879.32050787995], [243324.125, 264485.875], [244500, 263300]]) {
+    const actual = sceneToTm(...tmToScene(...point));
+    assert.ok(Math.hypot(...actual.map((n, i) => n - point[i])) < 1e-9);
+  }
 });

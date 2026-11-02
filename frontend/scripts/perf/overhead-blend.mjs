@@ -38,7 +38,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { D4_SCENE, EXTENT } from "../campus-model/lib/frame.mjs";
+import { EXTENT } from "../campus-model/lib/frame.mjs";
 import { DEFAULT_SHEET, openSheet } from "../campus-model/lib/ngiiSheet.mjs";
 import { decodePng, encodePng } from "../campus-model/lib/png.mjs";
 import { GRID_CONVERGENCE_DEG, sceneToTm, tmToPixel, tmToScene, wgs84ToTm } from "../../src/geo/epsg5186.mjs";
@@ -183,13 +183,11 @@ const CAPTURE_STORE = `(() => {
 const PAGE_HELPERS = `(() => {
   const store = window.__blendStore;
   const scene = () => store.getState().scene;
-  let Box3 = null;
-  scene().traverse((o) => { if (!Box3 && o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); Box3 = o.geometry.boundingBox.constructor; } });
   window.__blend = {
-    d4Centre() {
+    sceneOffset() {
       const node = scene().getObjectByName("BLD_D4");
-      const c = new Box3().setFromObject(node).getCenter(store.getState().camera.position.clone());
-      return { x: c.x, y: c.y, z: c.z };
+      const matrix = node.parent.matrixWorld.elements;
+      return { x: matrix[12], z: matrix[14] };
     },
     render({ centreX, centreZ, upX, upZ, halfWidth, halfHeight, width, height, hide }) {
       const state = store.getState();
@@ -326,8 +324,7 @@ try {
   if (!ready) throw new Error("campus model did not load (no R3F store, BLD_D4 or campus labels within 120 s)");
   await Bun.sleep(3000); // let textures finish uploading (same settle as compare-satellite.mjs)
   await evaluate(PAGE_HELPERS);
-  const d4World = await evaluate("window.__blend.d4Centre()");
-  const offset = { x: d4World.x - D4_SCENE.x, z: d4World.z - D4_SCENE.z };
+  const offset = await evaluate("window.__blend.sceneOffset()");
   console.log(`FRAME world-minus-scene offset x=${offset.x.toFixed(3)} z=${offset.z.toFixed(3)}; grid convergence ${GRID_CONVERGENCE_DEG.toFixed(4)} deg`);
 
   mkdirSync(outDir, { recursive: true });

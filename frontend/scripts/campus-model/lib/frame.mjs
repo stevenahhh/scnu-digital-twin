@@ -1,16 +1,14 @@
 // Model frame shared by every generated layer.
 //
 // uni.glb (and the traffic simulation, see src/simulation/utils/campusTrafficCoordinates.mjs) live in
-// "scene units": 0.6242 units per metre, +x east, +z south, with BLD_D4's bounding-box centre at
-// D4_SCENE. The SketchUp source behind uni.glb is the VWorld cadastral footprint set shifted by a
-// constant offset (median over 43 buildings whose areas match within 1 %: 4.40 m east, 0.44 m north),
-// so geo data is placed with that same shift to land exactly on the existing model and roads.
+// "scene units": 0.6242 units per metre, +x east, +z south. Frame v2 aligns the GIS D4 centre
+// with the original terrain model. D4_SCENE_ANCHOR is the transform parameter, not that centre.
 //
 // The constants and the projection live in src/geo/epsg5186.mjs (the single reprojection module): geo -> model
 // goes WGS84 -> EPSG:5186 -> scene, so every layer shares the frame of the NGII orthophoto sheet.
 import {
   D4_ANCHOR,
-  D4_SCENE,
+  D4_SCENE_ANCHOR,
   SCENE_UNITS_PER_METRE,
   SOURCE_MODEL_OFFSET,
   sceneToTm,
@@ -19,7 +17,7 @@ import {
   wgs84ToTm,
 } from "../../../src/geo/epsg5186.mjs";
 
-export { D4_ANCHOR, D4_SCENE, SCENE_UNITS_PER_METRE, SOURCE_MODEL_OFFSET };
+export { D4_ANCHOR, D4_SCENE_ANCHOR, SCENE_UNITS_PER_METRE, SOURCE_MODEL_OFFSET };
 
 // Local metres per degree at the D4 latitude, kept for callers that grid or scale in degrees.
 const LAT0_RAD = (D4_ANCHOR.latitude * Math.PI) / 180;

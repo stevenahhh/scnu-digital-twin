@@ -39,7 +39,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmToScene } from "../../src/geo/epsg5186.mjs";
+import { FRAME_VERSION, tmToScene } from "../../src/geo/epsg5186.mjs";
 import { EXTENT, SCENE_UNITS_PER_METRE } from "./lib/frame.mjs";
 import { SURFACE_CLASS } from "./lib/surfaceClass.mjs";
 import { HUMP_LENGTH_M, buildHumps, buildStalls, humpProfile, loadSpeedBumps } from "./network/stalls.mjs";
@@ -75,6 +75,12 @@ const inputs = await loadInputs();
 const glb = new GlbBuilder();
 const furniture = loadFurniture();
 const { selectableBuildings, campusBuildings, offCampusLots, contextParts } = await buildBuildings({ glb, inputs, detailedStructures: furniture.detailedStructures });
+const d4CentreTm = inputs.bldNodeMap.buildings.find((row) => row.node === "BLD_D4").gisCentreTm;
+glb.json.asset.extras = {
+  ...glb.json.asset.extras,
+  frameVersion: FRAME_VERSION,
+  anchor: { epsg5186: d4CentreTm, scene: tmToScene(...d4CentreTm) },
+};
 const markings = await loadMarkings({ inputs, buildings: [...selectableBuildings, ...campusBuildings] });
 console.log(describeMarkings(markings));
 const { surface, surfaces, groundInfo, layers, aoTexture, buildTopography } = await buildGround({ glb, inputs, selectableBuildings, campusBuildings, offCampusLots });

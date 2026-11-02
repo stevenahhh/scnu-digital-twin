@@ -11,4 +11,17 @@ export function resolveCampusModelUrl(search = globalThis.location?.search ?? ""
   return requested === "uni" || requested === "original" ? CAMPUS_MODEL_URLS.original : CAMPUS_MODEL_URLS.detailed;
 }
 
+// Legacy is an explicit asset choice, never a fallback for an incomplete generated file.
+export function campusModelFrame(asset, url) {
+  const extras = asset?.extras;
+  if (url === CAMPUS_MODEL_URLS.original && extras?.frameVersion === undefined) return 1;
+  if (extras?.frameVersion === undefined) throw new Error("campus model: frameVersion missing");
+  if (extras.frameVersion !== 2) throw new Error(`campus model: unsupported frameVersion ${extras.frameVersion}`);
+  for (const key of ["epsg5186", "scene"]) {
+    const pair = extras.anchor?.[key];
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isFinite)) throw new Error(`campus model: anchor.${key} must contain two finite coordinates`);
+  }
+  return extras.frameVersion;
+}
+
 export const CAMPUS_MODEL_URL = resolveCampusModelUrl();
