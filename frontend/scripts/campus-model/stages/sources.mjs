@@ -301,6 +301,7 @@ export async function loadInputs() {
   const topography = source.scene.getObjectByName("Topography");
   const heightAt = buildHeightfield(topography);
   const footprints = await loadBuildingFootprints();
+  const bldNodeMap = JSON.parse(await Bun.file(path.join(SCRIPT, "data", "bld-node-map.json")).text());
   const roadZones = (await readGeoJson("road_zones_wgs84.geojson")).features.flatMap((f) =>
     polygonsOf(f.geometry).map((polygon) => polygon.map(toModelRing)),
   );
@@ -320,5 +321,5 @@ export async function loadInputs() {
   // (never baked into the ground).
   const ortho = await loadOrtho();
   const orthoCalibration = photoCalibration(ortho);
-  return { source, heightAt, footprints, roadZones, walkways, crosswalks, landcoverPng, landcoverAt, ortho, orthoCalibration };
+  return { source, heightAt, footprints, bldNodeMap, roadZones, walkways, crosswalks, landcoverPng, landcoverAt, ortho, orthoCalibration };
 }

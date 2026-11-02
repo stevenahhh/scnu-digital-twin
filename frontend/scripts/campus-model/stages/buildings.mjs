@@ -20,7 +20,8 @@ import { MODULE_DEPTH_M, MODULE_TILT_DEGREES, panelModules, sampleRoofPhoto } fr
 import { cleanRing, pointInRing, ringArea, ringCentroid, segmentDistance } from "../lib/geometry.mjs";
 import { addBalconies, addFins, addMast, addSolar, attachmentsByNode } from "../lib/attachments.mjs";
 import { frontKit, kitInstances } from "../lib/frontKit.mjs";
-import { Box3 } from "three";
+import { mappedFootprint } from "../lib/mappedFootprint.mjs";
+import { validate } from "../lib/schemas.mjs";
 import { meshFootprint, toModelRing } from "./sources.mjs";
 
 const UNIT_AREA = metres(1) ** 2;
@@ -1398,27 +1399,6 @@ function massPrimitives(building, seed, { heightAt, facadeMaterial, tiles, looks
       for (const p of [...face, ...[...face].reverse()]) equipment.ao.push(p[0] - roofMin[0], p[2] - roofMin[1], roofChart);
     }
   }
-  // BLD_D4 anchors the traffic frame with its bounding-box centre (CityModel, campusModelAsset.test.mjs): two 1 cm
-  // triangles 2 m under the terrain make the new form's box symmetric about the uni.glb centre.
-  if (building.anchorCentre) {
-    const [cx, cz] = building.anchorCentre;
-    let hx = 0;
-    let hz = 0;
-    for (const mesh of [walls, roof, plain, equipment]) {
-      for (let k = 0; k < mesh.positions.length; k += 3) {
-        hx = Math.max(hx, Math.abs(mesh.positions[k] - cx));
-        hz = Math.max(hz, Math.abs(mesh.positions[k + 2] - cz));
-      }
-    }
-    const y = plinthBase - metres(0.5);
-    const d = metres(0.01);
-    for (const [x, z] of [[cx - hx, cz - hz], [cx + hx, cz + hz]]) {
-      const base = walls.vertexCount;
-      for (const p of [[x, y, z], [x + Math.sign(cx - x) * d, y, z], [x, y, z + Math.sign(cz - z) * d]]) walls.vertex(p, [0, 1, 0], [0, 0]);
-      walls.triangle(base, base + 1, base + 2);
-      walls.ao.push(0, 0, 0, 0, 0, 0, 0, 0, 0);
-    }
-  }
   addAttachments(building, { walls, roof, plain }, { heightAt, tiles, looks, charts, seed });
   return [
     aoPrimitive(walls, facadeMaterial),
@@ -1432,7 +1412,14 @@ function massPrimitives(building, seed, { heightAt, facadeMaterial, tiles, looks
 // detailedStructures: plan rings of the structures stages/furniture.mjs models in detail (the 구령대). A campus
 // footprint holding one keeps its label, pick proxy, photo mask and tree mask, but its generic mass is not drawn.
 export async function buildBuildings({ glb, inputs, detailedStructures = [], selectOnly = false }) {
-  const { source, footprints, roadZones, heightAt } = inputs;
+  const { source, roadZones, heightAt, bldNodeMap } = inputs;
+  const validation = validate("bldNodeMap", bldNodeMap);
+  if (!validation.ok) throw new Error(`bld-node-map: ${validation.errors.join("; ")}`);
+  const nodeRows = new Map(bldNodeMap.buildings.map((row) => [row.node, row]));
+  const footprints = [...inputs.footprints, ...bldNodeMap.buildings.filter((row) => row.polygons).map((row) => ({
+    polygons: row.polygons, footprintSource: row.gis.footprintSource, pnu: row.gis.pnu, estimated: true, name: row.node,
+    floors: 0, heightMetres: 0, floorsSource: "none",
+  }))];
   const medians = storeyMedians(footprints);
   const medianText = (cls) => `${medians[cls].metres} m (n=${medians[cls].n}${medians[cls].fallback ? `, fallback ${medians[cls].fallback}` : ""})`;
   console.log(`storey medians: education ${medianText("education")}, dormitory ${medianText("dormitory")}, other ${medianText("other")}`);
@@ -1451,6 +1438,7 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     const entry = recordEntry(catalogue, b.label ?? b.name) ?? (b.estimated === true ? recordEntry(catalogue, b.name) : null);
     const part = {
       index,
+      pnu: b.pnu ?? null,
       name: b.name,
       nameSource: b.nameSource,
       label: b.label,
@@ -1486,45 +1474,8 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     const rawName = source.rawNames[index];
     return object.isMesh && rawName.startsWith("BLD_") ? [{ object, index, rawName, footprint: meshFootprint(object) }] : [];
   });
-  // A footprint belongs to an outline when its centroid lies inside it, or (for U- and L-shaped
-  // buildings whose centroid falls outside the outline itself) within 5 m of the outline's centroid.
-  const matchesIn = (outline) => {
-    const [cx, cz] = ringCentroid(outline);
-    return footprintParts.filter((part) => !isGroundFeature(part) &&
-      (pointInRing(part.centroid, outline) || Math.hypot(part.centroid[0] - cx, part.centroid[1] - cz) < metres(5)));
-  };
-  const areaOf = (ring) => Math.abs(ringArea(ring)) / UNIT_AREA;
-  // An outline is replaced only when the source footprints cover the uni.glb outline to within 15 %.
-  const areaAgrees = (matches, outline) => {
-    const ratio = matches.reduce((sum, part) => sum + part.areaMetres, 0) / areaOf(outline);
-    return ratio >= 0.85 && ratio <= 1.15;
-  };
 
-  // Footprints traced from imagery (OSM) sit a few metres off the cadastral frame uni.glb uses. The
-  // median centroid offset over one-to-one matches of similar area moves them onto uni.glb (and onto
-  // the roads); for cadastral footprints it comes out close to zero.
-  let footprintShift;
-  {
-    const deltas = bldNodes.flatMap(({ footprint }) => {
-      const matches = matchesIn(footprint.outer);
-      if (matches.length !== 1 || !areaAgrees(matches, footprint.outer)) return [];
-      const [cx, cz] = ringCentroid(footprint.outer);
-      return [[cx - matches[0].centroid[0], cz - matches[0].centroid[1]]];
-    });
-    const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
-    const [dx, dz] = deltas.length >= 5 ? [median(deltas.map((d) => d[0])), median(deltas.map((d) => d[1]))] : [0, 0];
-    const move = (ring) => ring.map(([x, z]) => [x + dx, z + dz]);
-    for (const part of footprintParts) {
-      part.outer = move(part.outer);
-      part.holes = part.holes.map(move);
-      part.centroid = ringCentroid(part.outer);
-    }
-    footprintShift = [dx, dz];
-    console.log(`footprint shift onto uni.glb: ${(dx / metres(1)).toFixed(2)} m east, ${(-dz / metres(1)).toFixed(2)} m north (median of ${deltas.length} matches)`);
-  }
-
-  // Tower masses (data/scnu-facades.json tower): the convex hull of the named VWorld LOD4 roof levels, shifted like
-  // the footprints; partMasses clips it to the part.
+  // Tower masses use the same geodetic frame as their footprint; partMasses clips them to it.
   const towers = [];
   for (const part of footprintParts) {
     const tower = part.entry?.tower;
@@ -1535,10 +1486,7 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
       console.warn(`tower for ${part.label ?? part.name}: no VWorld LOD4 roof level ${tower.levels} for ${tower.lod4} in lod4-facades.json; left out`);
       continue;
     }
-    const hull = convexHull(points.map(([lon, lat]) => {
-      const [x, z] = geoToModel(lon, lat);
-      return [x + footprintShift[0], z + footprintShift[1]];
-    }));
+    const hull = convexHull(points.map(([lon, lat]) => geoToModel(lon, lat)));
     part.tower = { floors: tower.floors, heightMetres: tower.heightMetres, floorsSource: tower.floorsSource, hull };
     towers.push(`${part.label ?? part.name} (${part.footprintSource.replace(/^.* record /, "record ")}): ${tower.floors} floors, ${tower.heightMetres} m over LOD4 roof level ${(tower.levels ?? [0]).join("+")}`);
   }
@@ -1559,29 +1507,14 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
 
   for (const { object, rawName, footprint } of bldNodes) {
     const materialName = [].concat(object.material)[0]?.name ?? "";
-    const inside = matchesIn(footprint.outer);
-    // No footprint centred inside the outline: take floors from one whose outline contains its centre.
-    const outlineCentre = ringCentroid(footprint.outer);
-    const matches = inside.length ? inside : footprintParts.filter((part) => !isGroundFeature(part) && pointInRing(outlineCentre, part.outer));
+    const row = nodeRows.get(rawName);
+    if (!row) throw new Error(`bld-node-map ${rawName}: node missing`);
+    const matches = mappedFootprint(row, footprintParts);
     matches.forEach((part) => used.add(part.index));
     const sourceHeight = (footprint.topY - footprint.minY) / metres(1);
-    const kept = { heightMetres: Math.max(sourceHeight, MIN_HEIGHT), heightSource: "uni.glb outline height", heightLineage: "uni.glb-outline", storeyMetresUsed: null };
+    const kept = { heightMetres: Math.max(sourceHeight, MIN_HEIGHT), heightSource: "uni.glb height (estimated)", heightLineage: "uni.glb-outline", storeyMetresUsed: null };
     const name = matches.map((part) => part.name).find(Boolean) ?? "";
-    // BLD_D4 anchors the traffic frame through its bounding box, so it keeps the original outline. A node whose
-    // outline is only a corner of the record around it keeps that outline too, unless the record's entry asks for
-    // the record's footprint (useRecordFootprint: the uni.glb outline leaves most of the building out).
-    const useRecord = !inside.length && matches.length > 0 && matches.every((m) => m.entry?.useRecordFootprint);
-    const keepOutline = rawName === "BLD_D4" || (!inside.length && !useRecord) || (inside.length > 0 && !areaAgrees(inside, footprint.outer));
-    const heights = matches.map((part) => heightWithLog(part, true, `${rawName} ${bareName(part.label ?? part.name)}`)).filter(Boolean);
-    const parts = keepOutline
-      ? [{
-        outer: footprint.outer,
-        holes: footprint.holes,
-        ...(heights.length ? heights.reduce((a, b) => (b.heightMetres > a.heightMetres ? b : a)) : kept),
-        floors: Math.max(0, ...matches.map((m) => m.floors || 0)) || Math.round(sourceHeight / 3.6),
-        tower: matches.find((m) => m.tower)?.tower,
-      }]
-      : matches.map((part) => ({ outer: part.outer, holes: part.holes, ...(heightOf(part, true, medians) ?? kept), floors: part.floors, tower: part.tower }));
+    const parts = matches.map((part) => ({ outer: part.outer, holes: part.holes, ...(heightWithLog(part, true, rawName) ?? kept), floors: part.floors || Math.round(sourceHeight / 3.6), tower: part.tower }));
     let floorsSource = [...new Set(matches.map((m) => m.floorsSource).filter((s) => s && s !== "none"))].join(", ") || "none";
     // A node entry sets the look, and floors/height where several nodes share one record (BLD_C1, BLD_C1.001).
     const nodeEntry = catalogue.byNode.get(rawName);
@@ -1596,11 +1529,10 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     }
     const entry = nodeEntry ?? matches.map((m) => m.entry).find(Boolean) ?? null;
     const look = entry?.look ?? (/Glass/.test(materialName) ? "greenhouse" : genericLook(name, Math.abs(ringArea(footprint.outer)) / UNIT_AREA, true));
-    const footprintSource = keepOutline ? "uni.glb outline" : [...new Set(matches.map((m) => m.footprintSource))].join(", ");
-    if (useRecord) corrections.push(`${rawName}: footprint uni.glb outline -> ${footprintSource} (useRecordFootprint)`);
+    const footprintSource = row.gis.footprintSource;
     heightLog.push({ label: rawName, footprintSource, floorsSource, heightSource: parts[0].heightSource, heightMetres: parts[0].heightMetres });
     selectableBuildings.push({
-      nodeName: rawName, displayName: name, look, entry, footprintSource, floorsSource, heightSource: parts[0].heightSource,
+      nodeName: rawName, displayName: name, look, entry, footprintSource, footprintEstimated: row.footprintEstimated === true, floorsSource, heightSource: parts[0].heightSource,
       heightLineage: parts[0].heightLineage, storeyMetresUsed: parts[0].storeyMetresUsed, parts,
     });
   }
@@ -1694,16 +1626,13 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
   console.log(`tower masses over VWorld LOD4 roof levels: ${towers.join("; ") || "none"}`);
   // fetch/buildingForms.mjs derives data/building-forms.json from this selection (the footprints before any form).
   console.log(`small footprints included by their scnu-facades.json entry (minAreaMetres): ${smallIncluded.join("; ") || "none"}`);
-  if (selectOnly) return { selectableBuildings, campusBuildings, offCampusLots, contextParts, footprintShift };
+  if (selectOnly) return { selectableBuildings, campusBuildings, offCampusLots, contextParts };
 
   // ---- building forms (data/building-forms.json): masses replace the footprint parts of the buildings whose form
   // comes from the VWorld LOD4 mesh or a photo-traced outline; the rest keep their footprint (and the form record).
   {
     const forms = loadForms();
-    const toModel = ([lon, lat]) => {
-      const [x, z] = geoToModel(lon, lat);
-      return [x + footprintShift[0], z + footprintShift[1]];
-    };
+    const toModel = ([lon, lat]) => geoToModel(lon, lat);
     const used = [];
     const detachedLog = [];
     let formOriginals = [];
@@ -1775,13 +1704,10 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     console.log(`building forms (data/building-forms.json): ${used.length} buildings built from masses (${used.join(", ")}); ` +
       `low masses outside a uni.glb node's outline drawn with CampusBuildings: ${detachedLog.join("; ") || "none"}`);
   }
-  // ---- facade attachments (data/facade-attachments.json): lon/lat to model, shifted like the footprints
+  // ---- facade attachments (data/facade-attachments.json): lon/lat in the shared frame
   {
     const byNode = existsSync(ATTACHMENTS) ? attachmentsByNode(JSON.parse(readFileSync(ATTACHMENTS, "utf8")), catalogue.looks) : new Map();
-    const toModel = ([lon, lat]) => {
-      const [x, z] = geoToModel(lon, lat);
-      return [x + footprintShift[0], z + footprintShift[1]];
-    };
+    const toModel = ([lon, lat]) => geoToModel(lon, lat);
     const log = [];
     for (const [node, list] of byNode) {
       // a uni.glb BLD_* node, or a campus building drawn in CampusBuildings with its BLD_SCNU_* pick proxy
@@ -1817,11 +1743,6 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
       pitched.push(`${building.nodeId ?? building.nodeName ?? building.displayName} eave ${spec.eaveMetres} m ridge ${spec.ridgeMetres} m`);
     }
     console.log(`curated pitched roofs (scnu-facades.json roof): ${pitched.join("; ") || "none"}`);
-  }
-  const d4 = selectableBuildings.find((b) => b.nodeName === "BLD_D4");
-  if (d4?.massForm) {
-    const box = new Box3().setFromObject(bldNodes.find((n) => n.rawName === "BLD_D4").object);
-    d4.anchorCentre = [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2];
   }
 
   // ---- materials
@@ -1944,7 +1865,7 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     if (!file) console.warn(`roof colours: ${path.basename(ROOF_TAGS)} missing (bun scripts/campus-model/fetch/roofTags.mjs)`);
     const tagged = (file?.buildings ?? []).map((entry) => {
       const [x, z] = geoToModel(...entry.centre);
-      return { ...entry, point: [x + footprintShift[0], z + footprintShift[1]], colour: roofColourFromTags(entry.tags) };
+      return { ...entry, point: [x, z], colour: roofColourFromTags(entry.tags) };
     });
     const applied = [];
     for (const building of [...selectableBuildings, ...campusBuildings]) {
@@ -2086,6 +2007,8 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
       extras: {
         displayName: building.displayName,
         source: building.footprintSource,
+        footprintSource: building.footprintSource,
+        footprintEstimated: building.footprintEstimated,
         floorsSource: building.floorsSource,
         heightSource: building.parts[0].heightSource ?? building.heightSource,
         heightLineage: building.heightLineage,
