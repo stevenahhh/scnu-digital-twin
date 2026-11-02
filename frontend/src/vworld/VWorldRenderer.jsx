@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { Button } from "../ui/Button.jsx";
-import { CAMERA_PRESETS, D4_CAMERA_OFFSET, OVERVIEW_PRESET_ID } from "../camera/cameraPresets.mjs";
+import { CAMERA_PRESETS_V1 as CAMERA_PRESETS, D4_CAMERA_OFFSET, OVERVIEW_PRESET_ID } from "../camera/cameraPresets.mjs";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
 import { createBuildingCameraController } from "./cameraFocus.mjs";

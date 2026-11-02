@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import commonElements from "../../../common/data/common_elemetns.json";
-import { CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
+import { CAMERA_PRESETS_V1 as CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
 import { CampusLabelLayer } from "../labels/CampusLabelLayer.jsx";
 import { resolveLabelBand } from "../labels/labelBands.mjs";
 import { CAMPUS_GLTF_OVERLAY_CONFIG } from "./campusGltfOverlay.mjs";

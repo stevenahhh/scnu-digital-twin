@@ -28,7 +28,7 @@ import { tourPosition } from "./panel/presentationLayout.mjs";
 import { mapLighting } from "./vworld/mapLighting.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS, useQualityPreset } from "./settings/qualityPreset.mjs";
 import { VWORLD_DEFAULT_QUALITY, applyVWorldQuality } from "./vworld/renderQuality.mjs";
-import { CAMERA_PRESETS } from "./camera/cameraPresets.mjs";
+import { CAMERA_PRESETS_V1 as CAMERA_PRESETS } from "./camera/cameraPresets.mjs";
 import { useVWorldCampusCamera } from "./vworld/useVWorldCampusCamera.mjs";
 import { SettingsSheet } from "./panel/SettingsSheet";
 import { usePresentationMode } from "./panel/usePresentationMode.mjs";

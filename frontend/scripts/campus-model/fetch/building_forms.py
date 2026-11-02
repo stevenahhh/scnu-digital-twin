@@ -59,7 +59,7 @@ from dataclasses import asdict, dataclass
 import cv2
 import numpy as np
 import shapely
-from shapely import LineString, Polygon, make_valid, unary_union
+from shapely import LineString, Point, Polygon, make_valid, unary_union
 from shapely.affinity import rotate, translate
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize
@@ -193,6 +193,35 @@ def registered_soup(soup: Soup, fit: RigidRegistration) -> Soup:
     triangles = soup.T.copy()
     triangles[:, :, :2] = (triangles[:, :, :2] - fit.origin) @ rotation.T + fit.origin + [fit.dx, fit.dy]
     return Soup(triangles)
+
+
+def apply_mass_overrides(masses, overrides, registration):
+    """Copy curated attributes onto their matched geometry, never an array index."""
+    result = [dict(mass) for mass in masses]
+    for override in overrides:
+        reference = override["reference"]
+        polygon = Polygon(reference["outer"], reference["holes"])
+        if registration is not None:
+            polygon = translate(rotate(polygon, registration.rotDeg, origin=registration.origin), registration.dx, registration.dy)
+        candidates = []
+        for mass in result:
+            if abs(mass["top"] - reference["topMetres"]) > 0.5 or abs(mass["base"] - reference["baseMetres"]) > 1:
+                continue
+            overlap = mass["poly"].intersection(polygon).area
+            score = overlap / (mass["poly"].area + polygon.area - overlap)
+            candidates.append((score, mass))
+        score, match = max(candidates, key=lambda item: item[0], default=(0, None))
+        if score < 0.5:
+            raise ValueError(f"mass override {override['id']}: no matching registered geometry (best IoU {score:.3f})")
+        for key in ("look", "drawnBy"):
+            if key in override:
+                match[key] = override[key]
+        if "round" in override:
+            centre = Point(override["round"]["centre"])
+            if registration is not None:
+                centre = translate(rotate(centre, registration.rotDeg, origin=registration.origin), registration.dx, registration.dy)
+            match["round"] = {**override["round"], "centre": [centre.x, centre.y]}
+    return result
 
 
 # ---------------------------------------------------------------- horizontal slices
@@ -972,6 +1001,9 @@ def mass_out(m):
         out["photoSupport"] = round(m["photoSupport"], 2)
     if m.get("heightSource"):
         out["heightSource"] = m["heightSource"]
+    for key in ("look", "drawnBy", "round"):
+        if key in m:
+            out[key] = m[key]
     return out
 
 
@@ -1101,6 +1133,7 @@ def main():
                 record["lod4Residual_m"] = registration.residual_m
                 if registration.residual_m > 1:
                     print(f"WARNING {b['key']}: LOD4 registration residual {registration.residual_m:.3f} m", file=sys.stderr)
+            masses = apply_mass_overrides(masses, b.get("overrides", []), registration)
             record["source"] = "VWorld LOD4 mesh (slices and roof pieces)"
             record["storeyMetres"] = round(storey, 2)
             record["masses"] = [mass_out(m) for m in sorted(masses, key=lambda m: (m["base"] > 0, -m["poly"].area))]

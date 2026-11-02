@@ -104,6 +104,7 @@ const keyOf = (b) => b.nodeName ?? (b.nodeId && b.label ? b.nodeId : b.footprint
 
 export async function writeBuildingForms() {
   const inputs = await loadInputs();
+  const massOverrides = JSON.parse(await Bun.file(path.join(DATA, "building-form-overrides.json")).text()).overrides;
   const silent = { log: console.log, warn: console.warn };
   console.log = () => {};
   console.warn = () => {};
@@ -151,6 +152,11 @@ export async function writeBuildingForms() {
       })),
       terrain: { e0, n0, w: e1 - e0 + 1, h: n1 - n0 + 1, values },
       curated: curatedOf(b),
+      overrides: massOverrides.filter((override) => override.building === keyOf(b)).map((override) => ({
+        ...override,
+        reference: { ...override.reference, outer: override.reference.outer.map(fromGeo), holes: override.reference.holes.map((ring) => ring.map(fromGeo)) },
+        ...(override.round ? { round: { ...override.round, centre: fromGeo(override.round.centre) } } : {}),
+      })),
     };
   });
 
@@ -206,6 +212,7 @@ export async function writeBuildingForms() {
         holes: m.holes.map(geoRing),
         ...(m.triangles ? { triangles: m.triangles.map((t) => t.map(([e, n, h]) => [...toGeo([e, n]), h])) } : {}),
         ...(m.columns ? { columns: m.columns.map(geoRing) } : {}),
+        ...(m.round ? { round: { ...m.round, centre: toGeo(m.round.centre) } } : {}),
       })),
       voids: r.voids.map((v) => ({ ...v, ring: geoRing(v.ring) })),
       ...(r.droppedMasses ? { droppedMasses: r.droppedMasses } : {}),

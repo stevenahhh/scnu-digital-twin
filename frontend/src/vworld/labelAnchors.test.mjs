@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import commonElements from "../../../common/data/common_elemetns.json" with { type: "json" };
-import { CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
+import { CAMERA_PRESETS_V1 as CAMERA_PRESETS, CAMERA_PRESETS as V2_CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
 import { CAMPUS_GLTF_OVERLAY_CONFIG } from "./campusGltfOverlay.mjs";
 import { gateTextFor } from "../labels/gateDistance.mjs";
 import { buildVWorldLabelEntries, gateScenePositionOf, glbLabelAnchors, readGlbJson } from "./labelAnchors.mjs";
@@ -44,6 +44,26 @@ test("entries carry tiers, zones and data flags; the gate zone moves back by the
   const target = CAMERA_PRESETS.find((preset) => preset.id === "gate").target;
   assert.notDeepEqual(gate.position, [...target]);
   assert.ok(entries.every((entry) => entry.displayName && entry.position.every(Number.isFinite)));
+});
+
+test("Frame v2 migration does not move the VWorld gate's physical model position", () => {
+  const anchors = glbLabelAnchors(json, { elementNames });
+  const d4 = anchors.find(anchor => anchor.elementId === "BLD_D4").position;
+  const gate = buildVWorldLabelEntries({ json, elements: commonElements.elements, presets: CAMERA_PRESETS }).find(entry => entry.elementId === "ZONE_gate");
+  // Original v1 display origin and gate target, before the Legacy frame migration.
+  const expected = [d4[0] + 214.35 + 100, 4, d4[2] + 93.251 - 38];
+  assert.ok(Math.hypot(...gate.position.map((value, i) => value - expected[i])) < 1e-6, `${gate.position} != ${expected}`);
+});
+
+test("VWorld inspector points share the current gate formatter frame", () => {
+  const entries = buildVWorldLabelEntries({ json, elements: commonElements.elements, presets: CAMERA_PRESETS });
+  const d4 = entries.find(entry => entry.elementId === "BLD_D4").position;
+  const library = entries.find(entry => entry.elementId === "BLD_C1").position;
+  const oldGate = CAMERA_PRESETS.find(preset => preset.id === "gate").target;
+  const newGate = V2_CAMERA_PRESETS.find(preset => preset.id === "gate").target;
+  const expected = [library[0] - d4[0] - 214.35 + newGate[0] - oldGate[0], library[1], library[2] - d4[2] - 93.251 + newGate[2] - oldGate[2]];
+  const actual = gateScenePositionOf(entries, "BLD_C1");
+  assert.ok(Math.hypot(...actual.map((value, i) => value - expected[i])) < 1e-6);
 });
 
 test("rejects a file that is not a GLB", () => {

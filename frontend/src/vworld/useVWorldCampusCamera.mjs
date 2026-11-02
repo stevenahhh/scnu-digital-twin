@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { CAMERA_PRESETS, OVERVIEW_PRESET_ID } from "../camera/cameraPresets.mjs";
+import { CAMERA_PRESETS_V1 as CAMERA_PRESETS, OVERVIEW_PRESET_ID } from "../camera/cameraPresets.mjs";
 import { useCameraTour } from "../camera/useCameraTour.mjs";
 
 const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;

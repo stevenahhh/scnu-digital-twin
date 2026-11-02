@@ -701,5 +701,19 @@
       "footprintEstimated": true,
       "curationReason": "vr-buildings.json identifies the existing Dormitory_Building.004 node as A13. Use its NGII/VR traced footprint, not an additional building."
     }
+  ],
+  "unmodelledSources": [
+    {
+      "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 685767",
+      "reason": "Not a separate building in the pre-W0 model (4c03bd28); keep the original building set during frame migration."
+    },
+    {
+      "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 443468",
+      "reason": "Not a separate building in the pre-W0 model (4c03bd28); keep the original building set during frame migration."
+    },
+    {
+      "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 688057",
+      "reason": "Not a separate building in the pre-W0 model (4c03bd28); keep the original building set during frame migration."
+    }
   ]
 }

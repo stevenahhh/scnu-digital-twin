@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CAMPUS_MODEL_URLS, resolveCampusModelUrl } from "./campusModelAsset.mjs";
-import { campusModelCenter } from "./simulation/utils/campusTrafficCoordinates.mjs";
+import { CAMPUS_MODEL_URLS, campusModelFrame, resolveCampusModelUrl } from "./campusModelAsset.mjs";
+import { SCENE_UNITS_PER_METRE, tmToScene, wgs84ToTm } from "./geo/epsg5186.mjs";
 
 const publicFile = (name) => new URL(`../public/${name}`, import.meta.url);
 
@@ -48,12 +47,6 @@ function nodeBox(json, node) {
     }
   }
   return box;
-}
-
-async function loadUniScene() {
-  const file = await readFile(publicFile("uni.glb"));
-  const gltf = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), "");
-  return gltf.scene;
 }
 
 test("the dashboard loads the generated model unless ?model=uni asks for the original", () => {
@@ -106,25 +99,35 @@ test("campus-v2.glb gives every named SCNU campus building a labelled pick proxy
   }
 });
 
-test("campus-v2.glb sits on the traffic simulation frame like uni.glb", async () => {
-  const [uniScene, campus] = await Promise.all([loadUniScene(), readGlbJson("campus-v2.glb")]);
-  const campusCenterOf = (name) => nodeBox(campus, campus.nodes.find((node) => node.name === name)).getCenter(new THREE.Vector3());
-  const uniCenterOf = (name) => new THREE.Box3().setFromObject(uniScene.getObjectByName(name)).getCenter(new THREE.Vector3());
-
-  // CityModel recenters on the BLD_D4 anchor; it must not move, or vehicles leave their roads.
-  const d4 = campusCenterOf("BLD_D4");
-  const uniD4 = uniCenterOf("BLD_D4");
-  assert.ok(Math.hypot(d4.x - uniD4.x, d4.z - uniD4.z) < 0.05, "BLD_D4 moved");
-
-  // Rebuilt footprints come from VWorld, so other buildings may differ slightly from uni.glb's outlines.
-  const center = campusModelCenter([d4.x, d4.y, d4.z]);
-  const uniCenter = campusModelCenter([uniD4.x, uniD4.y, uniD4.z]);
-  for (const id of ["BLD_D3", "BLD_D2", "BLD_C1", "BLD_E1", "BLD_A1", "BLD_B7"]) {
-    const rebuilt = campusCenterOf(id);
-    const original = uniCenterOf(id);
-    const error = Math.hypot(rebuilt.x - center.x - (original.x - uniCenter.x), rebuilt.z - center.z - (original.z - uniCenter.z));
-    assert.ok(error < 3, `${id} is ${error.toFixed(2)} scene units from its uni.glb position`);
+test("every BLD bbox centre equals its mapped footprint centre within 0.05 metres", async () => {
+  const campus = await readGlbJson("campus-v2.glb");
+  const data = async (name) => JSON.parse(await readFile(new URL(`../scripts/campus-model/data/${name}`, import.meta.url), "utf8"));
+  const [map, gis, vr] = await Promise.all([data("bld-node-map.json"), data("gis-buildings.json"), data("vr-buildings.json")]);
+  const rows = new Map(map.buildings.map((row) => [row.node, row]));
+  const records = new Map([...gis.buildings, ...vr.buildings].map((record) => [record.footprintSource, record]));
+  const failures = [];
+  for (const node of topLevelNodes(campus).filter((node) => node.name.startsWith("BLD_"))) {
+    let expectedTm = rows.get(node.name)?.gisCentreTm;
+    if (!expectedTm) {
+      const record = records.get(node.extras?.footprintSource ?? node.extras?.source);
+      assert.ok(record, `${node.name}: no mapped footprint source`);
+      const points = record.polygons.flat(2).map(([lon, lat]) => wgs84ToTm(lon, lat));
+      expectedTm = [0, 1].map((i) => (Math.min(...points.map((p) => p[i])) + Math.max(...points.map((p) => p[i]))) / 2);
+    }
+    const expected = tmToScene(...expectedTm);
+    const actual = nodeBox(campus, node).getCenter(new THREE.Vector3());
+    const errorM = Math.hypot(actual.x - expected[0], actual.z - expected[1]) / SCENE_UNITS_PER_METRE;
+    if (errorM > 0.05) failures.push(`${node.name}: ${errorM.toFixed(6)} m`);
   }
+  assert.deepEqual(failures, [], `BLD bbox/GIS centre residuals:\n${failures.join("\n")}`);
+});
+
+test("the generated GLB carries Frame v2 and preserves its AO metadata", async () => {
+  const campus = await readGlbJson("campus-v2.glb");
+  assert.equal(campusModelFrame(campus.asset, CAMPUS_MODEL_URLS.detailed), 2);
+  assert.equal(typeof campus.asset.extras.aoLayout, "string");
+  assert.ok(campus.asset.extras.aoLayout.length > 0);
+  assert.ok(Number.isInteger(campus.asset.extras.aoAtlasSize) && campus.asset.extras.aoAtlasSize > 0);
 });
 
 test("campus-v2.glb stands every VR-only building of vr-buildings.json, with estimated footprint and height lineage", async () => {

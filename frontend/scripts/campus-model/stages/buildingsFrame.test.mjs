@@ -47,3 +47,9 @@ test("the two library nodes partition the cadastral area without duplicating it"
   assert.equal(library.length, 2);
   assert.ok(Math.abs(area - expected) < 1e-5, `library ${area} != cadastral ${expected}`);
 });
+
+test("frame migration keeps records excluded from the original building set unmodelled", async () => {
+  const selected = await buildBuildings({ inputs, glb: null, selectOnly: true });
+  const sources = new Set(selected.campusBuildings.map((b) => b.footprintSource));
+  for (const record of bldNodeMap.unmodelledSources) assert.equal(sources.has(record.footprintSource), false, record.footprintSource);
+});

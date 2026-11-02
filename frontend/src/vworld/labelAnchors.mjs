@@ -5,6 +5,9 @@ import {
 } from "../utils/buildingLabels.mjs";
 import { ZONES, buildLabelRegistry } from "../labels/labelRegistry.mjs";
 import { campusModelCenter } from "../simulation/utils/campusTrafficCoordinates.mjs";
+import { CAMERA_PRESETS, CAMERA_PRESETS_V1 } from "../camera/cameraPresets.mjs";
+
+const GATE_FRAME_SHIFT = CAMERA_PRESETS.find(preset => preset.id === "gate").target.map((value, axis) => value - CAMERA_PRESETS_V1.find(preset => preset.id === "gate").target[axis]);
 
 // VWorld 지도에 올린 campus-buildings.glb에서 건물 라벨 앵커를 만든다. Legacy CityModel의 buildLabelAnchors와 같은 규칙이다:
 // 건물(BLD_*) 노드마다 장면 좌표의 경계 상자를 구해, 상자 위 가운데 6 단위 위에 앵커를 둔다. 같은 요소 id는 처음 것만 쓴다.
@@ -168,5 +171,7 @@ export function gateScenePositionOf(entries, elementId) {
   const entry = entries?.find((item) => item.elementId === elementId);
   if (!entry?.position) return null;
   const center = campusCenterOf(entries);
-  return [entry.position[0] - center.x, entry.position[1], entry.position[2] - center.z];
+  // The inspector shares the v2 gate-distance formatter; shift both its point
+  // and gate anchor together while leaving the VWorld overlay itself unchanged.
+  return [entry.position[0] - center.x + GATE_FRAME_SHIFT[0], entry.position[1], entry.position[2] - center.z + GATE_FRAME_SHIFT[2]];
 }

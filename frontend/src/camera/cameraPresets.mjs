@@ -87,6 +87,19 @@ export const CAMERA_PRESETS = Object.freeze([
   },
 ]);
 
+// VWorld still renders the original overlay asset. Preserve its existing physical
+// camera positions while sharing preset ids, labels and interaction rules.
+const V1_VIEWS = {
+  gate: { position: [240, 38, 15], target: [100, 4, -38] },
+  d4: { position: [-154.4, 96.4, -33.3], target: [-214.4, 46.4, -93.3] },
+  engineering: { position: [-152.9, 189.5, 51.6], target: [-152.9, 39.5, -98.4] },
+  library: { position: [-50.5, 181.5, 55.5], target: [-50.5, 31.5, -94.5] },
+  "life-science": { position: [104.5, 174.7, 67.7], target: [104.5, 24.7, -82.3] },
+  headquarters: { position: [13.4, 179.5, 238.2], target: [13.4, 29.5, 88.2] },
+  humanities: { position: [-92.8, 185.9, 175.3], target: [-92.8, 35.9, 25.3] },
+};
+export const CAMERA_PRESETS_V1 = Object.freeze(CAMERA_PRESETS.map(preset => Object.freeze({ ...preset, ...V1_VIEWS[preset.id] })));
+
 export function findCameraPreset(id, presets = CAMERA_PRESETS) {
   return presets.find((preset) => preset.id === id) ?? null;
 }

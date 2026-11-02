@@ -1577,8 +1577,9 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
   // Footprints under 12 m2 are not drawn, unless their data/scnu-facades.json entry lowers the minimum for that one
   // building (`minAreaMetres` with `minAreaSource`): an explicit include, never a lower global threshold.
   const smallIncluded = [];
+  const unmodelled = new Set((bldNodeMap.unmodelledSources ?? []).map((record) => record.footprintSource));
   for (const part of footprintParts) {
-    if (used.has(part.index) || isGroundFeature(part)) continue;
+    if (used.has(part.index) || isGroundFeature(part) || unmodelled.has(part.footprintSource)) continue;
     const named = /순천대/.test(part.name);
     const included = part.areaMetres < 12 && part.entry?.minAreaMetres !== undefined && part.areaMetres >= part.entry.minAreaMetres;
     if (included) smallIncluded.push(`${part.nodeId ?? part.label} ${part.areaMetres.toFixed(1)} m2 (${part.entry.minAreaSource})`);
@@ -1634,15 +1635,14 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
     const forms = loadForms();
     const toModel = ([lon, lat]) => geoToModel(lon, lat);
     const used = [];
-    const detachedLog = [];
-    let formOriginals = [];
+
     for (const building of [...selectableBuildings, ...campusBuildings]) {
       const form = forms.get(formKey(building));
       if (!form) continue;
       if (form.lod4Residual_m > 1) console.warn(`WARNING ${formKey(building)}: LOD4 registration residual ${form.lod4Residual_m.toFixed(3)} m`);
       building.form = form;
       if (form.masses.every((m) => m.fromFootprint)) continue;
-      formOriginals = building.parts;
+
       const heightSource = building.parts[0]?.heightSource ?? building.heightSource;
       const fromLod4 = form.source.startsWith("VWorld LOD4");
       // `drawnBy` (curated): the mass is a structure that the furniture stage draws as that object (A1 mass 7 is the
@@ -1670,50 +1670,32 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
       building.massForm = true;
       building.groundScene = formGround(building, heightAt);
       used.push(`${formKey(building)} ${building.parts.length}`);
-      // A uni.glb node keeps its place in the traffic frame (campusModelAsset.test.mjs compares bounding-box centres):
-      // low masses (under 6 m) that lie mostly more than 2 m outside the node's own outline are drawn with
-      // CampusBuildings instead (same ground, look and lean), so the node's box stays where uni.glb has it.
-      if (building.nodeName && building.nodeName !== "BLD_D4") {
-        const near = (p) => originals.some((o) => pointInRing(p, o.outer) || minEdgeDistance(p, [o.outer]) < metres(2));
-        const outside = (part) => {
-          const [x0, z0, x1, z1] = ringBox([part.outer]);
-          const step = Math.max(metres(0.5), Math.min(x1 - x0, z1 - z0) / 8);
-          let total = 0;
-          let out = 0;
-          for (let x = x0 + step / 2; x < x1; x += step) {
-            for (let z = z0 + step / 2; z < z1; z += step) {
-              if (!pointInRing([x, z], part.outer)) continue;
-              total += 1;
-              if (!near([x, z])) out += 1;
-            }
-          }
-          return total ? out / total : 0;
-        };
-        const originals = formOriginals;
-        const limit = lowMassLimit(building.parts);
-        const detached = building.parts.filter((part) => part.heightMetres < limit && outside(part) > 0.5);
-        if (detached.length && detached.length < building.parts.length) {
-          building.parts = building.parts.filter((part) => !detached.includes(part));
-          campusBuildings.push({
-            index: -1, drawnByFurniture: false, displayName: building.displayName, footprintSource: building.footprintSource, floorsSource: building.floorsSource,
-            entry: null, look: building.look, parts: detached, massForm: true, form: building.form, groundScene: building.groundScene, detachedFrom: building.nodeName,
-          });
-          detachedLog.push(`${building.nodeName} ${detached.map((p) => `${p.kind} ${p.heightMetres.toFixed(1)} m`).join(", ")}`);
-        }
-      }
+
     }
-    console.log(`building forms (data/building-forms.json): ${used.length} buildings built from masses (${used.join(", ")}); ` +
-      `low masses outside a uni.glb node's outline drawn with CampusBuildings: ${detachedLog.join("; ") || "none"}`);
+    console.log(`building forms (data/building-forms.json): ${used.length} buildings built from masses (${used.join(", ")})`);
   }
   // ---- facade attachments (data/facade-attachments.json): lon/lat in the shared frame
   {
     const byNode = existsSync(ATTACHMENTS) ? attachmentsByNode(JSON.parse(readFileSync(ATTACHMENTS, "utf8")), catalogue.looks) : new Map();
-    const toModel = ([lon, lat]) => geoToModel(lon, lat);
     const log = [];
     for (const [node, list] of byNode) {
       // a uni.glb BLD_* node, or a campus building drawn in CampusBuildings with its BLD_SCNU_* pick proxy
       const building = selectableBuildings.find((b) => b.nodeName === node) ?? campusBuildings.find((b) => b.nodeId === node);
       if (!building) throw new Error(`facade-attachments.json: no building node ${node}`);
+      // These anchors were taken from the original LOD4 form, not independent ground points.
+      // Apply the same rigid fit as their owning form before interpreting at/wall/plan.
+      const registration = building.form?.registration;
+      const toModel = ([lon, lat]) => {
+        const [x, z] = geoToModel(lon, lat);
+        if (!registration) return [x, z];
+        const { origin, dx, dy, rotDeg } = registration;
+        const u = metres(1);
+        const e = x / u - origin[0];
+        const n = -z / u - origin[1];
+        const angle = rotDeg * Math.PI / 180;
+        return [(Math.cos(angle) * e - Math.sin(angle) * n + origin[0] + dx) * u,
+          -(Math.sin(angle) * e + Math.cos(angle) * n + origin[1] + dy) * u];
+      };
       building.attachments = list.map((a) => ({
         ...a,
         ...(a.plan ? { plan: a.plan.map(toModel) } : {}),

@@ -95,6 +95,9 @@ export function measuredWidths(layers, lines) {
   const quads = new Map();
   for (const l of layers) {
     if (l.cls !== "ASPHALT" || l.source !== "OSM-derived") continue;
+    // Clipping at EXTENT can leave a triangle or pentagon, which no longer has
+    // the paired [left a, left b, right b, right a] cross-section samples.
+    if (l.rings[0].length !== 4) continue;
     if (!quads.has(l.source_ref)) quads.set(l.source_ref, []);
     quads.get(l.source_ref).push(l.rings[0].map(([E, N]) => mul(tmToScene(E, N), 1 / U)));
   }

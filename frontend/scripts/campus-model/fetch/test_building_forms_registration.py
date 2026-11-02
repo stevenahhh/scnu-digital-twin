@@ -5,7 +5,7 @@ import pytest
 from shapely import Polygon
 from shapely.affinity import rotate, translate
 
-from building_forms import fit_lod4_plan
+from building_forms import RigidRegistration, apply_mass_overrides, fit_lod4_plan
 
 
 @pytest.mark.parametrize("angle,dx,dy", [(2.0, 3.0, -1.0), (-2.0, -3.0, 2.0)])
@@ -30,3 +30,15 @@ def test_already_registered_outline_is_not_moved() -> None:
     assert math.hypot(fit.dx, fit.dy) < 1e-9
     assert abs(fit.rotDeg) < 1e-9
     assert fit.residual_m < 1e-9
+
+
+def test_curated_mass_attributes_follow_geometry_instead_of_array_order() -> None:
+    unrelated = {"poly": Polygon([(30, 0), (40, 0), (40, 10), (30, 10)]), "top": 10, "base": 0}
+    target = {"poly": Polygon([(3, 0), (13, 0), (13, 10), (3, 10)]), "top": 10, "base": 0}
+    override = {"id": "building/core", "reference": {"outer": [(0, 0), (10, 0), (10, 10), (0, 10)], "holes": [], "topMetres": 10, "baseMetres": 0}, "look": "brick"}
+
+    result = apply_mass_overrides([unrelated, target], [override], RigidRegistration(3, 0, 0, 0, (0, 0)))
+
+    assert result[1]["look"] == "brick"
+    assert "look" not in result[0]
+    assert "look" not in target
