@@ -1,5 +1,5 @@
 {
-  "origin": {"x": -214.35, "y": 24.0, "z": -93.251},
+  "origin": {"x": -212.316, "y": 24.0, "z": -91.719},
   "scale": 0.6242171526,
   "rotation_degrees": 0.0,
   "invert_z": true,
@@ -7,7 +7,7 @@
   "epsg5186_anchor": {"E": 243506.088, "N": 263876.4214},
   "epsg5186_local_to_grid": [1.000011961708, -0.00476579431, 0.004765794344, 1.000011961699],
   "sumo_origin": {"x": 0.0, "z": 0.0, "E": 243506.088, "N": 263876.4214},
-  "source": "derived from current GLB export scale and CityModel recentering",
+  "source": "Frame v2: shared transform translation +2.034 x, +1.532 z; simulation metre anchor unchanged",
   "confidence": 0.5,
   "independently_surveyed": false
 }

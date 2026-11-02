@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { bearingToDirection, columnToAngle, faceYaw, stationWorld } from "./lib/vrCamera.mjs";
+import { tmToScene } from "../../src/geo/epsg5186.mjs";
 
 test("faceYaw turns the scene yaw into the four horizontal face bearings", () => {
   assert.equal(faceYaw(306.9, "f"), 306.9);
@@ -28,4 +30,17 @@ test("stationWorld adds the runtime offset and prefers refined positions", () =>
     stationWorld({ station_x: 1, station_z: 2, station_refined_x: 3, station_refined_z: 4 }, { x: 0, z: 0 }),
     { x: 3, z: 4 },
   );
+});
+
+test("every stored VR station uses the shared frame for its geodetic position", () => {
+  const stations = JSON.parse(readFileSync(new URL("./vr-stations.json", import.meta.url), "utf8"));
+  for (const station of stations) {
+    const raw = tmToScene(station.station_e, station.station_n);
+    assert.ok(Math.hypot(raw[0] - station.station_x, raw[1] - station.station_z) < 1e-5, station.scene);
+    if (station.station_refined_x !== undefined) {
+      const refined = tmToScene(station.station_refined_e, station.station_refined_n);
+      const actual = stationWorld(station, { x: 0, z: 0 });
+      assert.ok(Math.hypot(actual.x - refined[0], actual.z - refined[1]) < 1e-5, `${station.scene} refined`);
+    }
+  }
 });

@@ -1,5 +1,5 @@
 // Legacy 캠퍼스 카메라 시점 목록. 장면 좌표계는 +x 동, +y 위, +z 남(0.6242 units/m)이고 CityModel이
-// BLD_D4 라벨 앵커가 교통 좌표 원점(-214.35, 24, -93.251)에 오도록 모델을 다시 중심화한 뒤의 좌표다.
+// Frame v2의 지오 앵커로 다시 중심화한 좌표다. 원점 계산은 campusTrafficCoordinates.mjs가 맡는다.
 //
 // `focus`가 있는 시점은 비행 직전에 장면 안의 BLD_* 노드 경계 상자로 목표점을 다시 구한다(건물 중심 + offset).
 // 이름은 GLTFLoader가 정리한 런타임 이름이다(BLD_C1.001 -> BLD_C1001, 공백 -> _).
@@ -27,9 +27,9 @@ export const CAMERA_PRESETS = Object.freeze([
     title: "정문",
     description: "정문에서 캠퍼스 안쪽을 바라보는 시점",
     fromGround: true,
-    position: [240, 38, 15],
+    position: [242.744327, 38, 14.725862],
     // 목표점은 정문에서 도서관 쪽으로 약 150 units 들어간 중심축 위: 세로 폰 화면에서도 먼 도서관이 HUD 아래에 든다(GAP-37).
-    target: [100, 4, -38],
+    target: [102.744327, 4, -38.274138],
   },
   {
     id: D4_PRESET_ID,
@@ -37,8 +37,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "공과대학 3호관(D4) 가까이",
     focus: ["BLD_D4"],
     offset: D4_CAMERA_OFFSET,
-    position: [-154.4, 96.4, -33.3],
-    target: [-214.4, 46.4, -93.3],
+    position: [-151.655673, 96.4, -33.574138],
+    target: [-211.655673, 46.4, -93.574138],
   },
   {
     id: "engineering",
@@ -46,8 +46,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "공과대학 1~3호관과 창업보육센터",
     focus: ["BLD_D1", "BLD_D2", "BLD_D3", "BLD_D4"],
     offset: CLUSTER_OFFSET,
-    position: [-152.9, 189.5, 51.6],
-    target: [-152.9, 39.5, -98.4],
+    position: [-150.155673, 189.5, 51.325862],
+    target: [-150.155673, 39.5, -98.674138],
   },
   {
     id: "library",
@@ -55,8 +55,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "도서관과 실습관 일대",
     focus: ["BLD_C1", "BLD_C1001", "BLD_Training_Lab_Building"],
     offset: CLUSTER_OFFSET,
-    position: [-50.5, 181.5, 55.5],
-    target: [-50.5, 31.5, -94.5],
+    position: [-47.755673, 181.5, 55.225862],
+    target: [-47.755673, 31.5, -94.774138],
   },
   {
     id: "life-science",
@@ -64,8 +64,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "박물관, 70주년기념관, 생명산업과학대학",
     focus: ["BLD_B1", "BLD_B2", "BLD_B3", "BLD_B4", "BLD_B5_Greenhouse", "BLD_B7"],
     offset: CLUSTER_OFFSET,
-    position: [104.5, 174.7, 67.7],
-    target: [104.5, 24.7, -82.3],
+    position: [107.244327, 174.7, 67.425862],
+    target: [107.244327, 24.7, -82.574138],
   },
   {
     id: "headquarters",
@@ -73,8 +73,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "대학본부와 학생생활관 일대",
     focus: ["BLD_A1", "BLD_A4", "BLD_A10", "BLD_Dormitory_Building", "BLD_Dormitory_Building001"],
     offset: CLUSTER_OFFSET,
-    position: [13.4, 179.5, 238.2],
-    target: [13.4, 29.5, 88.2],
+    position: [16.144327, 179.5, 237.925862],
+    target: [16.144327, 29.5, 87.925862],
   },
   {
     id: "humanities",
@@ -82,8 +82,8 @@ export const CAMERA_PRESETS = Object.freeze([
     description: "학생회관, 사범대학, 인문예술대학, 사회과학대학",
     focus: ["BLD_E1", "BLD_E3", "BLD_E5", "BLD_E7", "BLD_E8"],
     offset: CLUSTER_OFFSET,
-    position: [-92.8, 185.9, 175.3],
-    target: [-92.8, 35.9, 25.3],
+    position: [-90.055673, 185.9, 175.025862],
+    target: [-90.055673, 35.9, 25.025862],
   },
 ]);
 

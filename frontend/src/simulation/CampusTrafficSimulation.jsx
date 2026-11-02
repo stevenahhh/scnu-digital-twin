@@ -6,8 +6,8 @@ import { TrafficSimulationLayer } from "./components/TrafficSimulationLayer";
 import { NetworkDebugLayer } from "./components/NetworkDebugLayer";
 import { RouteDigitizerLayer } from "./components/RouteDigitizerLayer";
 import { useRouteEditorStore } from "./stores/routeEditorStore";
-import { CAMPUS_TRAFFIC_COORDINATE_CONFIG, campusModelCenter } from "./utils/campusTrafficCoordinates.mjs";
-import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "../campusModelAsset.mjs";
+import { CAMPUS_TRAFFIC_COORDINATE_CONFIG, CAMPUS_TRAFFIC_COORDINATE_CONFIG_V1, campusModelCenter } from "./utils/campusTrafficCoordinates.mjs";
+import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS, campusModelFrame } from "../campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield, sampleHeight } from "../terrain/heightfield.mjs";
 
 export { CAMPUS_TRAFFIC_COORDINATE_CONFIG };
@@ -22,23 +22,25 @@ const HEIGHTFIELD_URLS = CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed ? CAMPU
 const raycastCounter = import.meta.env?.DEV ? (globalThis.__trafficHeightRaycasts = { count: 0 }) : null;
 
 // CityModel draws the model shifted by -campusModelCenter(D4 anchor); the sidecar is in the unshifted model frame.
-// Same rule as CityModel (bounding box of BLD_D4 before recentering), computed in the gltf scene's own frame.
-function modelCenterOf(scene) {
+// Same frame-version rule as CityModel: legacy D4 label anchor or v2 geodetic anchor.
+function modelCenterOf(scene, frame) {
   const d4 = scene.getObjectByName("BLD_D4");
   if (!d4) return null;
   scene.updateWorldMatrix(true, true);
   const center = new THREE.Box3().setFromObject(d4).getCenter(new THREE.Vector3());
   const sceneOrigin = scene.getWorldPosition(new THREE.Vector3());
-  return campusModelCenter([center.x - sceneOrigin.x, 0, center.z - sceneOrigin.z]);
+  return campusModelCenter([center.x - sceneOrigin.x, 0, center.z - sceneOrigin.z], undefined, frame);
 }
 
 // contactShadows: blob shadows under agents (high tier). Agents never cast into the on-demand sun shadow maps.
 export function CampusTrafficSimulation({ contactShadows = false } = {}) {
-  const { scene } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
+  const { scene, asset } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
+  const frameVersion = campusModelFrame(asset, CAMPUS_MODEL_URL);
+  const coordinateConfig = frameVersion === 2 ? CAMPUS_TRAFFIC_COORDINATE_CONFIG : CAMPUS_TRAFFIC_COORDINATE_CONFIG_V1;
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const cache = useRef(new Map());
   const [heightfield, setHeightfield] = useState(null);
-  const modelCenter = useMemo(() => modelCenterOf(scene), [scene]);
+  const modelCenter = useMemo(() => modelCenterOf(scene, { ...asset.extras, frameVersion }), [scene, asset, frameVersion]);
 
   useEffect(() => {
     if (!HEIGHTFIELD_URLS) return undefined;
@@ -57,7 +59,7 @@ export function CampusTrafficSimulation({ contactShadows = false } = {}) {
 
     // 캠퍼스 모델은 바닥을 겹치지 않게 나눠 Ground 컬렉션에 담는다(자연 지면 Topography는 그 일부). uni.glb에는 Topography만 있다.
     const terrain = scene.getObjectByName("Ground") ?? scene.getObjectByName("Topography");
-    if (!terrain) return CAMPUS_TRAFFIC_COORDINATE_CONFIG.origin.y;
+    if (!terrain) return coordinateConfig.origin.y;
 
     const key = `${Math.round(position.x * 2)}:${Math.round(position.z * 2)}`;
     const cached = cache.current.get(key);
@@ -68,21 +70,21 @@ export function CampusTrafficSimulation({ contactShadows = false } = {}) {
     raycaster.far = 240;
     if (raycastCounter) raycastCounter.count += 1;
     const hit = raycaster.intersectObject(terrain, true)[0];
-    const height = hit ? hit.point.y + GROUND_CLEARANCE : CAMPUS_TRAFFIC_COORDINATE_CONFIG.origin.y;
+    const height = hit ? hit.point.y + GROUND_CLEARANCE : coordinateConfig.origin.y;
     if (cache.current.size > 5000) cache.current.clear();
     cache.current.set(key, height);
     return height;
-  }, [heightfield, modelCenter, raycaster, scene]);
+  }, [heightfield, modelCenter, raycaster, scene, coordinateConfig]);
 
   return <>
     <TrafficSimulationLayer
-      coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG}
+      coordinateConfig={coordinateConfig}
       resolveHeight={resolveHeight}
       showTrafficLights={false}
       showRiskEvents
       contactShadows={contactShadows}
     />
-    <NetworkDebugLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} enabled={editorEnabled && showNetwork} />
-    <RouteDigitizerLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} />
+    <NetworkDebugLayer coordinateConfig={coordinateConfig} resolveHeight={resolveHeight} enabled={editorEnabled && showNetwork} />
+    <RouteDigitizerLayer coordinateConfig={coordinateConfig} resolveHeight={resolveHeight} />
   </>;
 }

@@ -143,7 +143,7 @@ const SYNTHETIC_ZONE_IDS = new Set(ZONES.filter((zone) => zone.synthetic).map((z
 export function buildVWorldLabelEntries({ json, elements, presets }) {
   const elementNames = new Map(elements.map(({ element_id: id, name }) => [id, name]));
   const anchors = glbLabelAnchors(json, { elementNames });
-  const center = campusCenterOf(anchors);
+  const center = campusCenterOf(anchors, json.asset?.extras);
   const registry = buildLabelRegistry({ elements, anchors, presets });
   return [...registry.values()]
     .filter((entry) => entry.displayName && entry.position)
@@ -157,9 +157,9 @@ export function buildVWorldLabelEntries({ json, elements, presets }) {
 }
 
 // Legacy CityModel의 재중심화 값: BLD_D4 라벨 앵커가 교통 좌표 원점에 오게 하는 x, z.
-export function campusCenterOf(anchors) {
+export function campusCenterOf(anchors, frame) {
   const d4 = anchors.find((anchor) => anchor.elementId === "BLD_D4");
-  return d4 ? campusModelCenter(d4.position) : { x: 0, z: 0 };
+  return d4 ? campusModelCenter(d4.position, undefined, frame) : { x: 0, z: 0 };
 }
 
 // 라벨 항목의 앵커를 Legacy 장면 좌표(재중심화 뒤)로 되돌린다: 정문 거리·방위(gateDistance.mjs)처럼 장면 좌표를 쓰는 값에 쓴다.

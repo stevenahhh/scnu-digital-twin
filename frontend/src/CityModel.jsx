@@ -25,7 +25,7 @@ import { resolveLabelBand } from "./labels/labelBands.mjs";
 import { createMotionSettle } from "./labels/motionSettle.mjs";
 import { ZONES, buildLabelRegistry } from "./labels/labelRegistry.mjs";
 import { campusModelCenter } from "./simulation/utils/campusTrafficCoordinates.mjs";
-import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "./campusModelAsset.mjs";
+import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS, campusModelFrame } from "./campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield } from "./terrain/heightfield.mjs";
 import { HOVER_HEX, SELECTION_HEX, dimLinearChannel } from "./ui/sceneTokens.mjs";
 import {
@@ -335,7 +335,8 @@ export function CityModel({
   onDragStart,
   ...props
 }) {
-  const { scene } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
+  const { scene, asset } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
+  const frameVersion = campusModelFrame(asset, CAMPUS_MODEL_URL);
   const { camera, gl, scene: rootScene, invalidate } = useThree();
   const [targetPos, setTargetPos] = useState(null);
   const tintedMeshesRef = useRef([]);
@@ -697,14 +698,14 @@ export function CityModel({
     return buildLabelAnchors(scene);
   }, [scene]);
 
-  // 교통 시뮬레이션(차량·보행자·위험 지점)은 BLD_D4 라벨 앵커가 교통 좌표 원점에 오는 화면 좌표계를 기준으로 보정됐다.
-  // 라벨 평균으로 재중심화하면 라벨 규칙이 바뀔 때마다 모델만 움직여 둘이 어긋나므로, D4 앵커로 기준점을 정한다.
+  // v1은 기존 D4 라벨 앵커를 유지한다. v2는 GIS 앵커와 시뮬레이션 원점을 구분해
+  // 지붕 형태나 라벨 경계 상자가 바뀌어도 도로와 차량의 지오 좌표가 일치하게 한다.
   const center = useMemo(() => {
     const d4Anchor = labelAnchors.find((anchor) => anchor.elementId === D4_ELEMENT_ID);
     if (!d4Anchor) return new THREE.Vector3(0, 0, 0);
-    const { x, z } = campusModelCenter(d4Anchor.position);
+    const { x, z } = campusModelCenter(d4Anchor.position, undefined, { ...asset.extras, frameVersion });
     return new THREE.Vector3(x, 0, z);
-  }, [labelAnchors]);
+  }, [labelAnchors, asset, frameVersion]);
 
   // 라벨 이름·계층·구역은 레지스트리 한 곳에서 온다. 위치는 재중심화 전 모델 좌표다(정문 구역만 장면 좌표라 되돌린다).
   const anchorById = useMemo(() => new Map(labelAnchors.map((anchor) => [anchor.elementId, anchor])), [labelAnchors]);

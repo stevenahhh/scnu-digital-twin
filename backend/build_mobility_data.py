@@ -15,18 +15,18 @@ from pathlib import Path
 
 Point = tuple[float, float]
 
-# Known GLB display-space centers mapped back through CampusTrafficSimulation's
-# documented coordinateConfig. They are target hints only; entrances are snapped
+# Frame v2 GIS-footprint centres in display space, mapped back through the shared
+# coordinateConfig. They are target hints only; entrances are snapped
 # to the nearest accessible route segment and never placed at the building center.
 BUILDING_TARGETS = {
-    "BLD_D4": {"name": "공과대학 3호관", "display": (-214.35, -93.25), "category": "academic"},
-    "BLD_D3": {"name": "공과대학 2호관", "display": (-161.23, -68.59), "category": "academic"},
-    "BLD_D2": {"name": "공과대학 1호관", "display": (-129.92, -119.53), "category": "academic"},
-    "BLD_C1": {"name": "도서관", "display": (-61.76, -92.11), "category": "library"},
-    "BLD_E1": {"name": "학생회관", "display": (-29.27, -11.69), "category": "student_center"},
-    "BLD_A1": {"name": "대학본부", "display": (42.21, 38.64), "category": "administration"},
+    "BLD_D4": {"name": "공과대학 3호관", "display": (-211.605454, -93.525292), "category": "academic"},
+    "BLD_D3": {"name": "공과대학 2호관", "display": (-156.453270, -67.298555), "category": "academic"},
+    "BLD_D2": {"name": "공과대학 1호관", "display": (-125.201902, -118.248471), "category": "academic"},
+    "BLD_C1": {"name": "도서관", "display": (-52.224847, -91.057062), "category": "library"},
+    "BLD_E1": {"name": "학생회관", "display": (-24.492551, -10.385089), "category": "student_center"},
+    "BLD_A1": {"name": "대학본부", "display": (45.153916, 38.484226), "category": "administration"},
 }
-DISPLAY_ORIGIN = (-214.35, -93.251)
+DISPLAY_ORIGIN = (-212.316, -91.719)
 DISPLAY_SCALE = 0.6242171526
 
 

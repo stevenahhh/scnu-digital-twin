@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { campusModelCenter } from "./campusTrafficCoordinates.mjs";
+import { CAMPUS_TRAFFIC_COORDINATE_CONFIG, campusModelCenter } from "./campusTrafficCoordinates.mjs";
+import { tmToScene, tmToSimulation } from "../../geo/epsg5186.mjs";
+import { simulationToThree } from "./coordinateTransform.js";
 
 // Building centers the simulation network was built against (backend/build_mobility_data.py BUILDING_TARGETS),
 // in the Legacy display frame: uni.glb bounding-box centers after CityModel recenters the model.
@@ -33,5 +35,21 @@ test("recentering on the BLD_D4 anchor puts every simulation reference building 
     const building = centerOf(id);
     const error = Math.hypot(building.x - center.x - x, building.z - center.z - z);
     assert.ok(error < 0.05, `${id} is ${error.toFixed(2)} scene units away from the simulation frame`);
+  }
+});
+
+test("the frontend traffic origin agrees with coordinate_transform.json", async () => {
+  const backend = JSON.parse(await readFile(new URL("../../../../backend/simulation/data/coordinate_transform.json", import.meta.url), "utf8"));
+  assert.deepEqual(CAMPUS_TRAFFIC_COORDINATE_CONFIG.origin, backend.origin, "coordinate_transform.json origin differs from frontend");
+});
+
+test("Frame v2 places simulation agents on the same geodetic scene points", () => {
+  const anchor = { epsg5186: [243507.2124942176, 263879.32050787995], scene: [46.51354646285066, -266.574291627289] };
+  const frame = { frameVersion: 2, anchor };
+  const center = campusModelCenter([anchor.scene[0], 30, anchor.scene[1]], CAMPUS_TRAFFIC_COORDINATE_CONFIG, frame);
+  for (const tm of [anchor.epsg5186, [243800, 263700], [244100, 263900]]) {
+    const raw = tmToScene(...tm);
+    const agent = simulationToThree({ ...tmToSimulation(...tm), y: 0 }, CAMPUS_TRAFFIC_COORDINATE_CONFIG);
+    assert.ok(Math.hypot(raw[0] - center.x - agent.x, raw[1] - center.z - agent.z) < 1e-9, `agent and model differ at ${tm}`);
   }
 });
