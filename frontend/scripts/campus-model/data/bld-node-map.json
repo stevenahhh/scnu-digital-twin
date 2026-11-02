@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "buildings": [
+    {
+      "node": "BLD_E5",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 688780",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243678.07978317366,
+        263712.4817568684
+      ],
+      "uniCentreScene": [
+        150.4854658662207,
+        -163.8414103831195
+      ],
+      "uniCentreTm": [
+        243677.83275344849,
+        263713.0948192939
+      ],
+      "iou": 0.8903368565008891,
+      "curated": false
+    },
+    {
+      "node": "BLD_E1",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 53819",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243807.60694615432,
+        263747.55633786856
+      ],
+      "uniCentreScene": [
+        231.59749194696997,
+        -185.01236518711409
+      ],
+      "uniCentreTm": [
+        243807.61467239406,
+        263747.63051122404
+      ],
+      "iou": 0.9929764445840048,
+      "curated": false
+    },
+    {
+      "node": "BLD_A4",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 682275",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243912.5331160323,
+        263611.05917484686
+      ],
+      "uniCentreScene": [
+        278.7567854121917,
+        -105.03983422446555
+      ],
+      "uniCentreTm": [
+        243883.7756526009,
+        263619.87250947143
+      ],
+      "iou": 0.3809915043865604,
+      "curated": true,
+      "curationReason": "GIS record 682275 names A4 and A5; the source node covers only one part. Use the complete existing record."
+    },
+    {
+      "node": "BLD_C1.001",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 300791",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243782.55625270886,
+        263844.8759931931
+      ],
+      "uniCentreScene": [
+        216.2670249967232,
+        -247.34356949154756
+      ],
+      "uniCentreTm": [
+        243782.57898094834,
+        263847.3696609406
+      ],
+      "iou": 0.5937380553268916,
+      "curated": true,
+      "partition": {
+        "normal": [
+          0.6917225521228206,
+          -0.7221633547090933
+        ],
+        "offset": -21930.965370577906,
+        "side": 1
+      },
+      "curationReason": "Two original library nodes share one cadastral polygon. Complementary centre-bisector halfplanes preserve its union without duplicate masses.",
+      "recordCentreTm": [
+        243768.69068590415,
+        263851.7680811079
+      ]
+    },
+    {
+      "node": "BLD_Training Lab Building",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 443508",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243788.27441499894,
+        263941.03336121805
+      ],
+      "uniCentreScene": [
+        220.13467394081636,
+        -305.7877702268486
+      ],
+      "uniCentreTm": [
+        243788.32884244045,
+        263941.0283052172
+      ],
+      "iou": 0.9957929943066031,
+      "curated": false
+    },
+    {
+      "node": "BLD_C1",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 300791",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243762.56317701677,
+        263876.58318525966
+      ],
+      "uniCentreScene": [
+        199.10667293108418,
+        -265.4308758211056
+      ],
+      "uniCentreTm": [
+        243754.94956121434,
+        263876.21497526864
+      ],
+      "iou": 0.39886534459535716,
+      "curated": true,
+      "partition": {
+        "normal": [
+          0.6917225521228206,
+          -0.7221633547090933
+        ],
+        "offset": -21930.965370577906,
+        "side": -1
+      },
+      "curationReason": "Two original library nodes share one cadastral polygon. Complementary centre-bisector halfplanes preserve its union without duplicate masses.",
+      "recordCentreTm": [
+        243768.69068590415,
+        263851.7680811079
+      ]
+    },
+    {
+      "node": "BLD_Dormitory_Building",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 301234",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243865.64470329462,
+        263511.5967976273
+      ],
+      "uniCentreScene": [
+        267.0792403630676,
+        -37.574006577646585
+      ],
+      "uniCentreTm": [
+        243865.5830149464,
+        263511.701359176
+      ],
+      "iou": 0.979204973958888,
+      "curated": false
+    },
+    {
+      "node": "BLD_E3",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 70991",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243695.651172676,
+        263779.4100613488
+      ],
+      "uniCentreScene": [
+        161.8515262133069,
+        -205.21609140089754
+      ],
+      "uniCentreTm": [
+        243695.7255861569,
+        263779.4649023055
+      ],
+      "iou": 0.9909002766434398,
+      "curated": false
+    },
+    {
+      "node": "BLD_D2",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 44099",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243645.44445240154,
+        263919.5873542529
+      ],
+      "uniCentreScene": [
+        130.9384137646548,
+        -292.84867465654617
+      ],
+      "uniCentreTm": [
+        243645.53292330162,
+        263919.6185420915
+      ],
+      "iou": 0.9870340276897331,
+      "curated": false
+    },
+    {
+      "node": "BLD_D1",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 69208",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243726.011128907,
+        263954.7113450065
+      ],
+      "uniCentreScene": [
+        181.32897109210717,
+        -314.5115234514045
+      ],
+      "uniCentreTm": [
+        243726.0945022227,
+        263954.70770755457
+      ],
+      "iou": 0.9875377196846136,
+      "curated": false
+    },
+    {
+      "node": "BLD_B7",
+      "gis": {
+        "footprintSource": "OSM way/1486502962 (not in GIS건물통합정보)",
+        "pnu": null
+      },
+      "gisCentreTm": [
+        244116.29318257322,
+        263925.81254539685
+      ],
+      "uniCentreScene": [
+        420.83703307416,
+        -299.39391578665686
+      ],
+      "uniCentreTm": [
+        244109.9080089778,
+        263932.3175148602
+      ],
+      "iou": 0.6469958880059246,
+      "curated": true,
+      "footprintEstimated": true,
+      "curationReason": "Existing OSM footprint in gis-buildings.json; no cadastral PNU. Geometry remains explicitly estimated."
+    },
+    {
+      "node": "BLD_B1",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 768406",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        244106.07562410744,
+        263803.089982467
+      ],
+      "uniCentreScene": [
+        418.01714046913185,
+        -218.73007490918184
+      ],
+      "uniCentreTm": [
+        244106.00632339975,
+        263803.0704340227
+      ],
+      "iou": 0.9917264782488544,
+      "curated": false
+    },
+    {
+      "node": "BLD_A12.001",
+      "gis": {
+        "footprintSource": "Curated A12.001 footprint from pre-W0 building-forms.json (uni.glb outline; estimated)",
+        "pnu": null
+      },
+      "gisCentreTm": [
+        244196.14285830635,
+        263580.71661699587
+      ],
+      "uniCentreScene": [
+        473.56246601237945,
+        -79.71565505487852
+      ],
+      "uniCentreTm": [
+        244196.0527180835,
+        263580.78983098787
+      ],
+      "iou": 0,
+      "curated": true,
+      "polygons": [
+        [
+          [
+            [
+              127.48396925,
+              34.96730847
+            ],
+            [
+              127.48391483,
+              34.96729845
+            ],
+            [
+              127.48391171,
+              34.96730994
+            ],
+            [
+              127.48383495,
+              34.96729583
+            ],
+            [
+              127.48384225,
+              34.96726893
+            ],
+            [
+              127.4837053,
+              34.96724375
+            ],
+            [
+              127.48372945,
+              34.96715473
+            ],
+            [
+              127.48418271,
+              34.96724273
+            ],
+            [
+              127.48409245,
+              34.96756468
+            ],
+            [
+              127.48399479,
+              34.96754715
+            ],
+            [
+              127.48402984,
+              34.96742708
+            ],
+            [
+              127.48394179,
+              34.96740967
+            ]
+          ]
+        ]
+      ],
+      "footprintEstimated": true,
+      "curationReason": "No intersecting cadastral or VR record exists. Preserve the prior footprint explicitly as estimated rather than fabricate a GIS association or remove the node."
+    },
+    {
+      "node": "BLD_A12",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 768553",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        244171.4870856461,
+        263606.5424876493
+      ],
+      "uniCentreScene": [
+        458.29941558139035,
+        -95.96808987694611
+      ],
+      "uniCentreTm": [
+        244171.4768333923,
+        263606.7101194676
+      ],
+      "iou": 0.9404247114360422,
+      "curated": false
+    },
+    {
+      "node": "BLD_D4",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 133154",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243507.2124942176,
+        263879.32050787995
+      ],
+      "uniCentreScene": [
+        46.51332723884707,
+        -266.5741379078058
+      ],
+      "uniCentreTm": [
+        243510.48236116127,
+        263876.88148572325
+      ],
+      "iou": 0.7000847137738154,
+      "curated": false
+    },
+    {
+      "node": "BLD_E8",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 301217",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243582.31083367008,
+        263710.26054135856
+      ],
+      "uniCentreScene": [
+        90.93982761307734,
+        -162.42724487497375
+      ],
+      "uniCentreTm": [
+        243582.449903665,
+        263710.37466864934
+      ],
+      "iou": 0.9806889075107983,
+      "curated": false
+    },
+    {
+      "node": "BLD_D3",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 312548",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243595.76795067833,
+        263837.725678605
+      ],
+      "uniCentreScene": [
+        99.63330349764874,
+        -241.90850082604214
+      ],
+      "uniCentreTm": [
+        243595.77024983198,
+        263837.7720617983
+      ],
+      "iou": 0.9862320117424543,
+      "curated": false
+    },
+    {
+      "node": "BLD_E6",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 137008",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243730.7595974051,
+        263561.1301996215
+      ],
+      "uniCentreScene": [
+        183.03713881563817,
+        -68.92153969297118
+      ],
+      "uniCentreTm": [
+        243730.7060696738,
+        263561.279267415
+      ],
+      "iou": 0.9851095096874118,
+      "curated": false
+    },
+    {
+      "node": "BLD_A10",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 301200",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243809.87634600274,
+        263516.3570226487
+      ],
+      "uniCentreScene": [
+        232.2931831827118,
+        -40.73847558893964
+      ],
+      "uniCentreTm": [
+        243809.83069486922,
+        263516.5053342937
+      ],
+      "iou": 0.9666884163413647,
+      "curated": false
+    },
+    {
+      "node": "BLD_E7",
+      "gis": {
+        "footprintSource": "OSM way/367126939 (not in GIS건물통합정보)",
+        "pnu": null
+      },
+      "gisCentreTm": [
+        243628.21236512283,
+        263600.5493813436
+      ],
+      "uniCentreScene": [
+        119.02585385311704,
+        -96.35385443828153
+      ],
+      "uniCentreTm": [
+        243627.94890071556,
+        263604.7378269076
+      ],
+      "iou": 0.6861302122718059,
+      "curated": true,
+      "footprintEstimated": true,
+      "curationReason": "Existing OSM footprint in gis-buildings.json; no cadastral PNU. Geometry remains explicitly estimated."
+    },
+    {
+      "node": "BLD_B4",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 72362",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243948.8674012206,
+        263843.00287232304
+      ],
+      "uniCentreScene": [
+        320.01566662349614,
+        -244.18970856470668
+      ],
+      "uniCentreTm": [
+        243948.81105717047,
+        263843.1091981324
+      ],
+      "iou": 0.997398506016574,
+      "curated": false
+    },
+    {
+      "node": "BLD_A1",
+      "gis": {
+        "footprintSource": "OSM way/366373751 (not in GIS건물통합정보)",
+        "pnu": null
+      },
+      "gisCentreTm": [
+        243919.5554909972,
+        263669.7981744064
+      ],
+      "uniCentreScene": [
+        303.0756612315654,
+        -134.68515961200856
+      ],
+      "uniCentreTm": [
+        243922.50878111378,
+        263667.5507551474
+      ],
+      "iou": 0.6522304428015139,
+      "curated": true,
+      "footprintEstimated": true,
+      "curationReason": "Existing OSM footprint in gis-buildings.json; no cadastral PNU. Geometry remains explicitly estimated."
+    },
+    {
+      "node": "BLD_B3",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 135996",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        244028.14573453262,
+        263880.78338964505
+      ],
+      "uniCentreScene": [
+        369.6724478109609,
+        -267.4171484406862
+      ],
+      "uniCentreTm": [
+        244028.18516241605,
+        263880.6992765608
+      ],
+      "iou": 0.9933707453534514,
+      "curated": false
+    },
+    {
+      "node": "BLD_Dormitory_Building.001",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 688902",
+        "pnu": "1215010700105020000"
+      },
+      "gisCentreTm": [
+        243937.1579162969,
+        263542.77524895326
+      ],
+      "uniCentreScene": [
+        311.7934705934713,
+        -56.82698874620687
+      ],
+      "uniCentreTm": [
+        243937.0693705363,
+        263542.88651839725
+      ],
+      "iou": 0.9799202787684882,
+      "curated": false
+    },
+    {
+      "node": "BLD_Dormitory_Building.002",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 85389",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243921.31948053418,
+        263514.03117949225
+      ],
+      "uniCentreScene": [
+        301.8184831619383,
+        -38.971317077788235
+      ],
+      "uniCentreTm": [
+        243921.22550874914,
+        263514.2051149518
+      ],
+      "iou": 0.9732206578094464,
+      "curated": false
+    },
+    {
+      "node": "BLD_B5_Greenhouse",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 67931",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        243959.50555225238,
+        263888.02559693024
+      ],
+      "uniCentreScene": [
+        326.8143244644598,
+        -272.1702418247022
+      ],
+      "uniCentreTm": [
+        243959.4890554769,
+        263887.9866399699
+      ],
+      "iou": 0.9951697321910274,
+      "curated": false
+    },
+    {
+      "node": "BLD_Dormitory_Building.003",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 688840",
+        "pnu": "1215010700105020000"
+      },
+      "gisCentreTm": [
+        243960.33972642611,
+        263520.1895670281
+      ],
+      "uniCentreScene": [
+        326.18572590484837,
+        -42.66349923512095
+      ],
+      "uniCentreTm": [
+        243960.23427025884,
+        263520.30612575216
+      ],
+      "iou": 0.9667874652481171,
+      "curated": false
+    },
+    {
+      "node": "BLD_B2",
+      "gis": {
+        "footprintSource": "GIS건물통합정보 AL_D010_12_20261009.shp record 768585",
+        "pnu": "1215010800103130000"
+      },
+      "gisCentreTm": [
+        244025.52455671795,
+        263806.7302726478
+      ],
+      "uniCentreScene": [
+        367.9858156553928,
+        -221.30497083219984
+      ],
+      "uniCentreTm": [
+        244025.8351930652,
+        263806.8135027746
+      ],
+      "iou": 0.9625239547317644,
+      "curated": false
+    },
+    {
+      "node": "BLD_Dormitory_Building.004",
+      "gis": {
+        "footprintSource": "NGII 2025 orthophoto trace (estimated) + VR scene_a13",
+        "pnu": null
+      },
+      "gisCentreTm": [
+        244008.8648904513,
+        263540.24916804174
+      ],
+      "uniCentreScene": [
+        357.9705669033028,
+        -54.79878286115708
+      ],
+      "uniCentreTm": [
+        244011.061753614,
+        263539.989834777
+      ],
+      "iou": 0,
+      "curated": true,
+      "footprintEstimated": true,
+      "curationReason": "vr-buildings.json identifies the existing Dormitory_Building.004 node as A13. Use its NGII/VR traced footprint, not an additional building."
+    }
+  ]
+}
