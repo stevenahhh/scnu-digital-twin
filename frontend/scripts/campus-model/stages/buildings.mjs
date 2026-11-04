@@ -1802,6 +1802,8 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
   console.log(`tower masses over VWorld LOD4 roof levels: ${towers.join("; ") || "none"}`);
   // fetch/buildingForms.mjs derives data/building-forms.json from this selection (the footprints before any form).
   console.log(`small footprints included by their scnu-facades.json entry (minAreaMetres): ${smallIncluded.join("; ") || "none"}`);
+  // Ground surfaces retain the selected footprint when roof masses replace parts below.
+  for (const building of [...selectableBuildings, ...campusBuildings]) building.groundParts = building.parts;
   if (selectOnly) return { selectableBuildings, campusBuildings, offCampusLots, contextParts };
   // QA compares the selected GIS ground parts, before LOD4 masses replace building.parts.
   // A mass bbox includes wings/canopies and is not the todo-5 footprint contract.
@@ -1890,7 +1892,7 @@ export async function buildBuildings({ glb, inputs, detailedStructures = [], sel
           building.parts = building.parts.filter((part) => !detached.includes(part));
           campusBuildings.push({
             index: -1, drawnByFurniture: false, displayName: building.displayName, footprintSource: building.footprintSource, floorsSource: building.floorsSource,
-            entry: null, look: building.look, parts: detached, massForm: true, form: building.form, groundScene: building.groundScene, detachedFrom: building.nodeName,
+            entry: null, look: building.look, parts: detached, groundParts: [], massForm: true, form: building.form, groundScene: building.groundScene, detachedFrom: building.nodeName,
           });
           detachedLog.push(`${building.nodeName} ${detached.map((p) => `${p.kind} ${p.heightMetres.toFixed(1)} m`).join(", ")}`);
         }

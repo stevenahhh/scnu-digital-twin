@@ -50,6 +50,23 @@ test("labelRaster honours precedence: A003 over the road zone, the zone alone st
   assert.equal(labelAt(labels, [199.6, -190]), SURFACE_CLASS.PAVING, "on the apron just outside the building");
 });
 
+test("aprons follow the ground footprint when upper masses have different outlines", () => {
+  const groundParts = [{ outer: rect(200, -200, 220, -180) }];
+  const surfaces = buildSurfaces({
+    ...fixture(),
+    buildings: [
+      { nodeName: "BLD_TEST", groundParts, parts: [{ outer: rect(230, -200, 250, -180) }] },
+      { name: "detached canopy", groundParts: [], parts: [{ outer: rect(260, -200, 280, -180) }] },
+    ],
+  });
+  const labels = surfaces.labelRaster(width, height, toPixel);
+  assert.equal(labelAt(labels, [199.6, -190]), SURFACE_CLASS.PAVING, "ground wall has an apron");
+  assert.equal(labelAt(labels, [229.6, -190]), SURFACE_CLASS.NATURAL, "upper mass adds no ground paving");
+  assert.equal(labelAt(labels, [259.6, -190]), SURFACE_CLASS.NATURAL, "detached roof adds no ground paving");
+  assert.equal(surfaces.layers.filter(l => l.mesh === "Ground_Apron").length, 1);
+  assert.equal(surfaces.layers.find(l => l.mesh === "Ground_Apron").source_ref, "BLD_TEST");
+});
+
 test("every emitted ring is counter-clockwise in EPSG:5186 and has no consecutive duplicate points", () => {
   const { layers } = buildSurfaces(fixture());
   assert.ok(layers.length >= 3);

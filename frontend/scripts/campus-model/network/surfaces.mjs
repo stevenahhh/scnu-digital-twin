@@ -526,8 +526,8 @@ export function buildSurfaces({ inputs, walkways, groundFeatures = null, offCamp
 
   // ---- 6 building aprons
   for (const building of buildings) {
-    for (const part of building.parts) {
-      add({ cls: "PAVING", mesh: "Ground_Apron", label: SURFACE_CLASS.PAVING, precedence: PRECEDENCE.APRON, source: "project-estimated", source_ref: building.name ?? building.id ?? "building", estimated: true }, [offsetRing(part.outer, metres(APRON_OUT_M)), part.outer]);
+    for (const part of building.groundParts ?? building.parts) {
+      add({ cls: "PAVING", mesh: "Ground_Apron", label: SURFACE_CLASS.PAVING, precedence: PRECEDENCE.APRON, source: "project-estimated", source_ref: building.nodeName ?? building.nodeId ?? building.footprintSource ?? building.name ?? building.id ?? "building", estimated: true }, [offsetRing(part.outer, metres(APRON_OUT_M)), part.outer]);
     }
   }
 
