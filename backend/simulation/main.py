@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import sys
 import time
@@ -21,10 +22,12 @@ from common.campus_auth import require_admin_for_writes
 
 try:
     from .restriction_manager import RestrictionConflict, RestrictionNotFound
+    from .simulation_engine import RouteNotFound, RouteRequestError
     from .schemas import RestrictionRequest, ScenarioRequest, SpeedRequest, StartRequest
     from .traci_adapter import InternalSimulationProvider, create_provider
 except ImportError:  # Supports: cd simulation && uvicorn main:app
     from restriction_manager import RestrictionConflict, RestrictionNotFound
+    from simulation_engine import RouteNotFound, RouteRequestError
     from schemas import RestrictionRequest, ScenarioRequest, SpeedRequest, StartRequest
     from traci_adapter import InternalSimulationProvider, create_provider
 
@@ -323,6 +326,25 @@ async def simulation_timeline(limit: int = Query(200, ge=1, le=1000)):
 async def simulation_statistics():
     engine = _engine()
     return engine.statistics() if engine else {"entity_count": len(await provider.get_entities())}
+
+
+@app.get("/api/simulation/route")
+async def simulation_route(
+    from_x: float, from_z: float, to_x: float, to_z: float,
+    from_id: Optional[str] = None, to_id: Optional[str] = None,
+):
+    """One estimated route between two building anchors (simulation x/z metres), whatever the mode, avoiding closed links."""
+    if not all(math.isfinite(value) for value in (from_x, from_z, to_x, to_z)):
+        raise HTTPException(status_code=422, detail="좌표가 올바르지 않습니다.")
+    engine = _engine()
+    if not engine:
+        raise HTTPException(status_code=501, detail="경로 안내는 현재 내부 시뮬레이터에서 지원됩니다.")
+    try:
+        return engine.building_route((from_x, from_z), (to_x, to_z), from_id, to_id)
+    except RouteRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RouteNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/simulation/network")

@@ -39,3 +39,33 @@ def test_websocket_sends_simulation_update(admin_headers):
             assert payload["type"] == "simulation_update"
             assert {entity["type"] for entity in payload["entities"]} == {"car", "person", "scooter"}
         client.post("/api/simulation/reset")
+
+
+D4_ENTRANCE = (-12.59, 1.87)
+D3_ENTRANCE = (93.64, -49.81)
+
+
+def route_query(start, end, **extra):
+    params = {"from_x": start[0], "from_z": start[1], "to_x": end[0], "to_z": end[1], **extra}
+    return "/api/simulation/route?" + "&".join(f"{key}={value}" for key, value in params.items())
+
+
+def test_route_between_buildings_follows_the_walking_network():
+    with TestClient(app) as client:
+        response = client.get(route_query(D4_ENTRANCE, D3_ENTRANCE, from_id="BLD_D4", to_id="BLD_D3"))
+        assert response.status_code == 200
+        body = response.json()
+        assert body["estimated"] is True
+        assert body["points"][0] == list(D4_ENTRANCE) and body["points"][-1] == list(D3_ENTRANCE)
+        assert len(body["points"]) > 2 and body["edge_ids"]
+        straight = ((D4_ENTRANCE[0] - D3_ENTRANCE[0]) ** 2 + (D4_ENTRANCE[1] - D3_ENTRANCE[1]) ** 2) ** 0.5
+        assert straight <= body["length_m"] < straight * 3
+        assert body["walking_minutes"] >= 1
+
+
+def test_route_rejects_requests_it_cannot_answer():
+    with TestClient(app) as client:
+        assert client.get(route_query(D4_ENTRANCE, D4_ENTRANCE)).status_code == 422
+        assert client.get(route_query(D4_ENTRANCE, (5000.0, 5000.0))).status_code == 422
+        assert client.get(route_query(D4_ENTRANCE, ("nan", 0.0))).status_code == 422
+        assert client.get("/api/simulation/route?from_x=0&from_z=0").status_code == 422
