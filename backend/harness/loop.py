@@ -137,17 +137,18 @@ class Harness:
         return f"queued {action} {target}".strip(), ("action", {"action": action, "target": target,
                                                                 "label_ko": ACTION_LABELS[action]})
 
-    async def _write_tool(self, session: Session, name: str, args: dict, authorization: str | None,
-                          emit: Callable[[Event], None]) -> str:
-        if session.role != "admin":
-            return f"ERROR not allowed for role {session.role}: {name}"
+    async def _confirm_writes(self, session: Session, calls: list[dict], emit: Callable[[Event], None]) -> str:
+        """Ask the admin once for every write call of one model response; the decision covers all of them."""
+        items = [{"tool": call["name"], "args": call.get("args") or {},
+                  "summary_ko": _confirm_summary(call["name"], call.get("args") or {})} for call in calls]
         confirm_id = secrets.token_urlsafe(9)
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.pending[confirm_id] = (session.owner_key, session.conversation_id, future)
-        summary = _confirm_summary(name, args)
+        summary = " / ".join(item["summary_ko"] for item in items)
         session.append({"kind": "confirm", "text": summary, "pending_proposal": summary})
-        emit(("confirm", {"confirm_id": confirm_id, "tool": name, "args": args, "summary_ko": summary,
-                          "expires_in_s": config.CONFIRM_TIMEOUT_S}))
+        # tool/args/summary_ko keep the single-call shape for older clients; items lists every proposal
+        emit(("confirm", {"confirm_id": confirm_id, "tool": items[0]["tool"], "args": items[0]["args"],
+                          "summary_ko": summary, "items": items, "expires_in_s": config.CONFIRM_TIMEOUT_S}))
         try:
             decision = await asyncio.wait_for(future, config.CONFIRM_TIMEOUT_S)
         except asyncio.TimeoutError:
@@ -155,6 +156,12 @@ class Harness:
         finally:
             self.pending.pop(confirm_id, None)
         session.append({"kind": "confirm", "text": decision, "pending_proposal": None})
+        return decision
+
+    async def _write_tool(self, session: Session, name: str, args: dict, authorization: str | None,
+                          decision: str | None) -> str:
+        if session.role != "admin":
+            return f"ERROR not allowed for role {session.role}: {name}"
         if decision != "approve":
             return "rejected_by_user" if decision == "reject" else "not applied: the admin did not confirm in time"
         result = await self.twin.call(name, args, role=session.role, authorization=authorization,
@@ -162,7 +169,8 @@ class Harness:
         return result if result.startswith("ERROR") else f"applied after the admin confirmed in the UI\n{result}"
 
     async def _run_tool(self, session: Session, tools: frozenset[str], call: dict, round_no: int,
-                        authorization: str | None, digests: list[str], emit: Callable[[Event], None]) -> str:
+                        authorization: str | None, digests: list[str], emit: Callable[[Event], None],
+                        decision: str | None = None) -> str:
         name, args = call["name"], call.get("args") or {}
         call_id = re.sub(r"[^A-Za-z0-9_-]", "", call.get("tool_call_id", "")) or secrets.token_hex(4)
         started = time.monotonic()
@@ -172,7 +180,7 @@ class Harness:
             if name not in tools:
                 text, state = f"ERROR unknown tool {name}", "error"
             elif name in WRITE_TOOLS:
-                text = await self._write_tool(session, name, args, authorization, emit)
+                text = await self._write_tool(session, name, args, authorization, decision)
             elif name == "ui_action":
                 text, event = self._ui_action(session, args)
                 if event:
@@ -209,7 +217,10 @@ class Harness:
         if all(call["name"] in PARALLEL_SAFE for call in calls):
             return list(await asyncio.gather(*(
                 self._run_tool(session, tools, call, round_no, authorization, digests, emit) for call in calls)))
-        return [await self._run_tool(session, tools, call, round_no, authorization, digests, emit) for call in calls]
+        writes = [call for call in calls if call["name"] in tools and call["name"] in WRITE_TOOLS]
+        decision = await self._confirm_writes(session, writes, emit) if writes and session.role == "admin" else None
+        return [await self._run_tool(session, tools, call, round_no, authorization, digests, emit, decision)
+                for call in calls]
 
     async def _with_events(self, work: Any, queue: asyncio.Queue[Event]) -> AsyncIterator[Event | tuple[str, Any]]:
         task = asyncio.ensure_future(work)

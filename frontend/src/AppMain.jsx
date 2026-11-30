@@ -49,6 +49,9 @@ import { modelEditStore } from "./editor/modelEditsApi.mjs";
 import { assistantContext, applyAssistantAction } from "./assistant/assistantActions.mjs";
 import { useAssistant } from "./assistant/useAssistant.mjs";
 import { AssistantDock } from "./assistant/AssistantDock.jsx";
+import { useRoadControlCamera } from "./camera/useRoadControlCamera.mjs";
+import { RoadControlHint } from "./restrictions/RoadControlHint.jsx";
+import { useRestrictionPreviewSync } from "./restrictions/useRestrictionPreview.mjs";
 
 const ROOT_CLASS = "dashboard-root relative h-dvh w-screen overflow-clip bg-canvas text-ink";
 const D4_PRESET = CAMERA_PRESETS.find((preset) => preset.id === D4_PRESET_ID);
@@ -113,6 +116,9 @@ function Dashboard() {
     onAction: (event) => applyAssistantAction(event, { flow, camera, clock, panelState, setActiveTab, role: session?.account.role }),
     onWriteComplete: restrictions.refresh,
   });
+  // 도로 통제 모드: 챗봇이 도로 통제 확인을 기다리면 그 도로들을 위에서 보여 주고, 카메라는 모드 동안 수직으로 내려다본다.
+  useRestrictionPreviewSync(assistant.pendingConfirm);
+  useRoadControlCamera(camera);
   useDashboardUrlState({
     building: isCampus ? selection.selectedId : "BLD_D4", onBuilding: flow.selectFromUrl,
     clock, panelState, activeTab, setActiveTab, controlsRef: orbitControlsRef,
@@ -230,6 +236,7 @@ function Dashboard() {
       />
       {isCampus && !presentation.presenting && <ModelEditorPanel />}
       {isSceneLoading && <SceneLoadingNotice key={sceneAttempt} insetRight={mapInsetRight} onRetry={retryScene} />}
+      {isCampus && !presentation.presenting && <RoadControlHint insetRight={mapInsetRight} />}
       <DashboardShell
         ref={panelRef}
         mode={viewportMode}

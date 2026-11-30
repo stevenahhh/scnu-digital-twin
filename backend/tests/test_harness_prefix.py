@@ -18,7 +18,7 @@ PREFIX_DIR = Path(__file__).parents[1] / "harness" / "prefix"
     ("role", "version", "digest", "sizes"),
     [
         ("student", "197072c40bf0", "e2b79f99be37dc30", (2614, 3413)),
-        ("admin", "b28d451f6078", "1a2e84e8ff3066d4", (2832, 5261)),
+        ("admin", "e1df3f8f7820", "e42b022f35675d68", (3052, 5261)),
     ],
 )
 def test_frozen_prefix_golden_bytes(role, version, digest, sizes):

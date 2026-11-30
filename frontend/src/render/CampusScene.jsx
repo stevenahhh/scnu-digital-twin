@@ -2,7 +2,9 @@ import { Suspense, lazy, memo, useEffect } from "react";
 import { OrbitControls, useGLTF } from "@react-three/drei";
 import { CityModel } from "../CityModel";
 import { OrbitGestures } from "../camera/OrbitGestures";
-import { ORBIT_DAMPING_FACTOR, ORBIT_LIMITS } from "../camera/cameraCommands.mjs";
+import { ORBIT_DAMPING_FACTOR, ORBIT_LIMITS, TILT_LIMITS } from "../camera/cameraCommands.mjs";
+import { polarLimits } from "../camera/topDownMode.mjs";
+import { useTopDownMode } from "../camera/useTopDownMode";
 import { CAMPUS_MODEL_URL } from "../campusModelAsset.mjs";
 import { CampusLighting } from "../lighting/CampusLighting";
 import { HorizonSkirt } from "../lighting/HorizonSkirt";
@@ -59,6 +61,8 @@ export const CampusScene = memo(function CampusScene({
   // 의대 예정 부지를 띄우는 동안에는 캠퍼스 모형과 교통 시뮬레이션을 내린다. 숨기기만 하면 보이지 않는 건물이 클릭을 받고
   // CityModel의 카메라 충돌 보정이 캠퍼스 지형을 기준으로 계속 실행된다.
   const medSite = useMedSiteActive();
+  // 도로 통제 모드면 수직으로만 내려다본다(자유 카메라 키를 누르는 동안과 그 시점으로 날아가는 동안은 푼다)
+  const polar = polarLimits(useTopDownMode(), TILT_LIMITS);
   return (
     <>
       <color attach="background" args={[background]} />
@@ -129,8 +133,8 @@ export const CampusScene = memo(function CampusScene({
         zoomSpeed={1}
         minDistance={ORBIT_LIMITS.minDistance}
         maxDistance={ORBIT_LIMITS.maxDistance}
-        minPolarAngle={Math.PI / 6}
-        maxPolarAngle={Math.PI / 2.2}
+        minPolarAngle={polar.minPolarAngle}
+        maxPolarAngle={polar.maxPolarAngle}
         target={[0, 0, 0]}
       />
       <OrbitGestures controlsRef={controlsRef} />

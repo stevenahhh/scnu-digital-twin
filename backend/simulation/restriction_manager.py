@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, FrozenSet, List, Literal, Optional, Tuple, TypedDict, assert_never
+from typing import Any, Dict, FrozenSet, List, Literal, Optional, Tuple, TypedDict, assert_never
 
 try:
     from .data_loader import load_json
@@ -58,7 +58,7 @@ class RestrictionManager:
     def list(self) -> List[Restriction]:
         return list(self._restrictions.values())
 
-    def targets(self) -> Dict[str, List[Dict[str, str]]]:
+    def targets(self) -> Dict[str, List[Dict[str, Any]]]:
         return {
             "roads": [self._target(road_id) for road_id in sorted(self.road_edges)],
             "buildings": [self._target(building_id) for building_id in self.buildings],
@@ -102,8 +102,12 @@ class RestrictionManager:
             raise RestrictionNotFound(f"통제 항목을 찾을 수 없습니다: {restriction_id}")
         self._refresh_blocked()
 
-    def _target(self, target_id: str) -> Dict[str, str]:
-        return {"id": target_id, "name": self.names.get(target_id, target_id)}
+    def _target(self, target_id: str) -> Dict[str, Any]:
+        target: Dict[str, Any] = {"id": target_id, "name": self.names.get(target_id, target_id)}
+        if target_id in self.road_edges:
+            # the road's geometry, as a restriction on it would draw: lets a client preview a closure before creating it
+            target["segments"] = [list(edge.points) for edge in self.road_edges[target_id]]
+        return target
 
     def _closed_edges(self, road_id: str, access: str) -> List[GraphEdge]:
         return [edge for edge in self.road_edges[road_id] if set(ACCESS_TYPES[access]) & set(edge.allowed_types)]

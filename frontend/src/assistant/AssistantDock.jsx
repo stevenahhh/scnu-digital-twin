@@ -8,6 +8,7 @@ import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { cx } from "../ui/cx.mjs";
 import { ASSISTANT_LOGIN_NOTICE } from "./assistantClient.mjs";
 import { CARD_TOKENS, cardDocument, splitAnswer } from "./assistantMarkdown.mjs";
+import { previewRoads } from "../restrictions/restrictionPreview.mjs";
 
 const FLAGS = [
   ["estimated", "추정", "estimate"],
@@ -33,6 +34,33 @@ const HEIGHTS = {
   desktop: { open: `${BAR_PX * 5}px`, max: "min(80vh, 860px)" },
   phone: { open: "62dvh", max: "88dvh" },
 };
+
+// 관리자 확인 창. 한 응답의 변경이 여럿이면(items) 목록으로 보여 주고 한 번에 적용·취소한다.
+// 도로 통제가 있으면 지도가 그 도로들을 위에서 보여 주며 깜빡인다(useRestrictionPreviewSync).
+function ConfirmCard({ assistant }) {
+  const proposal = assistant.pendingConfirm;
+  const items = Array.isArray(proposal.items) ? proposal.items : [];
+  const many = items.length > 1;
+  const roads = previewRoads(proposal).length;
+  return (
+    <div role="group" aria-label="시뮬레이션 변경 확인" data-qa="assistant-confirm" className="mt-4 flex flex-col gap-3 rounded-card border border-primary/40 bg-surface-2 p-4">
+      <p className="font-semibold">{many ? `변경 ${items.length}건을 한 번에 확인합니다` : proposal.summary_ko}</p>
+      {many && (
+        <ul data-qa="assistant-confirm-items" className="flex flex-col gap-1 text-caption text-ink">
+          {items.map((item, index) => <li key={index}>{item.summary_ko}</li>)}
+        </ul>
+      )}
+      {roads > 0 && <p className="text-caption text-ink-muted">지도에서 깜빡이는 도로가 통제됩니다.</p>}
+      <p className="text-caption text-ink-muted">{proposal.expires_in_s}초 이내에 적용 여부를 선택해 주세요.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" data-qa="assistant-confirm-approve" disabled={assistant.confirming} onClick={() => assistant.confirm("approve")}>
+          {many ? `모두 적용 (${items.length}건)` : "적용"}
+        </Button>
+        <Button disabled={assistant.confirming} onClick={() => assistant.confirm("reject")}>{many ? "모두 취소" : "취소"}</Button>
+      </div>
+    </div>
+  );
+}
 
 // 모델이 ```html 블록으로 보낸 자료: 스크립트 없는 sandbox 문서로 띄우고 내용 높이에 맞춘다.
 function HtmlCard({ html, complete }) {
@@ -251,16 +279,7 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
             </ul>
           )}
           {assistant.status && !assistant.running && <p role="status" className="mt-3 text-caption text-ink-muted">{assistant.status}</p>}
-          {assistant.pendingConfirm && assistant.role === "admin" && (
-            <div role="group" aria-label="시뮬레이션 변경 확인" className="mt-4 flex flex-col gap-3 rounded-card border border-primary/40 bg-surface-2 p-4">
-              <p className="font-semibold">{assistant.pendingConfirm.summary_ko}</p>
-              <p className="text-caption text-ink-muted">{assistant.pendingConfirm.expires_in_s}초 이내에 적용 여부를 선택해 주세요.</p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="primary" disabled={assistant.confirming} onClick={() => assistant.confirm("approve")}>적용</Button>
-                <Button disabled={assistant.confirming} onClick={() => assistant.confirm("reject")}>취소</Button>
-              </div>
-            </div>
-          )}
+          {assistant.pendingConfirm && assistant.role === "admin" && <ConfirmCard assistant={assistant} />}
           {assistant.error && (
             <div className="mt-4 flex flex-col items-start gap-2 rounded-control bg-surface-2 p-3">
               <p role="alert">{assistant.error}</p>

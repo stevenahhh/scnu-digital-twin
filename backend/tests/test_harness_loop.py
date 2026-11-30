@@ -104,6 +104,40 @@ async def test_write_tool_waits_for_confirmation_before_calling_the_twin(tmp_pat
     assert harness.timely.requests[1]["messages"][0]["content"].startswith("applied after the admin confirmed")
 
 
+async def drive_batch(decision: str, tmp_path):
+    twin = FakeTwin()
+    harness = make_harness(tmp_path, [
+        tool_calls(("w1", "restriction_create", {"target_type": "road", "target_id": "RD_057", "cause": "event"}),
+                   ("w2", "restriction_create", {"target_type": "road", "target_id": "RD_058", "cause": "event"})),
+        final("done"),
+    ], twin)
+    session = harness.store.create("acct:admin", "admin")
+    confirms = []
+    async for event in harness.run_turn(session, text="RD_057, RD_058 통제", context=None, authorization="Bearer admin"):
+        if event[0] == "confirm":
+            confirms.append(event[1])
+            assert twin.calls == []
+            assert harness.confirm("acct:admin", session.conversation_id, event[1]["confirm_id"], decision)
+    return twin, harness, confirms
+
+
+async def test_write_calls_of_one_response_share_a_single_confirmation(tmp_path) -> None:
+    twin, harness, confirms = await drive_batch("approve", tmp_path)
+
+    assert len(confirms) == 1
+    assert [item["args"]["target_id"] for item in confirms[0]["items"]] == ["RD_057", "RD_058"]
+    assert [name for name, *_ in twin.calls] == ["restriction_create", "restriction_create"]
+    results = harness.timely.requests[1]["messages"]
+    assert all(m["content"].startswith("applied after the admin confirmed") for m in results)
+
+
+async def test_rejecting_a_batched_confirmation_applies_none_of_it(tmp_path) -> None:
+    twin, harness, confirms = await drive_batch("reject", tmp_path)
+
+    assert len(confirms) == 1 and twin.calls == []
+    assert [m["content"] for m in harness.timely.requests[1]["messages"]] == ["rejected_by_user", "rejected_by_user"]
+
+
 async def test_student_gets_no_admin_tools_and_rejected_calls_become_errors(tmp_path) -> None:
     harness = make_harness(tmp_path, [
         tool_calls(("x1", "restriction_create", {"target_type": "road", "target_id": "RD_1", "cause": "other"})),

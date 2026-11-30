@@ -138,6 +138,10 @@ def test_targets_list_routable_roads_and_every_building(client) -> None:
     assert road_ids == sorted(road_ids) and building_ids == sorted(building_ids)
     assert set(road_ids) == {road for road in graph_roads if road.startswith("RD_")}
     assert len(building_ids) == 49 and all(item["id"].startswith("BLD_") for item in targets["buildings"])
+    # roads carry their geometry so a client can preview a closure before creating it
+    assert all(item["segments"] and all(len(line) >= 2 and all(len(point) == 2 for point in line) for line in item["segments"])
+               for item in targets["roads"])
+    assert all("segments" not in item for item in targets["buildings"])
 
 
 def test_routes_answer_501_without_the_internal_engine(client, monkeypatch) -> None:

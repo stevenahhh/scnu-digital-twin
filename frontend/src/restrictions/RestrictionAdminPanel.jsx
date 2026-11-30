@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { Map as MapIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +10,7 @@ import { Segmented } from "../ui/Segmented.jsx";
 import { SimulationHttpError, describeSimulationError } from "../simulation/api/simulationHttp.mjs";
 import { ACCESS_OPTIONS, CAUSE_OPTIONS, describeRestriction } from "./restrictionModel.mjs";
 import { createRestriction, fetchRestrictionTargets, removeRestriction } from "./useCampusRestrictions.mjs";
+import { topDownModeStore, useTopDownMode } from "../camera/useTopDownMode";
 
 const TARGET_OPTIONS = Object.freeze([{ value: "road", label: "도로" }, { value: "building", label: "건물" }]);
 const failureText = (error) => {
@@ -30,6 +32,7 @@ export function RestrictionAdminPanel({ restrictions }) {
   const [result, setResult] = useState(null);
   const targetField = useId();
   const messageField = useId();
+  const roadControl = useTopDownMode().reasons.includes("panel");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,6 +77,17 @@ export function RestrictionAdminPanel({ restrictions }) {
   return (
     <section data-qa="restriction-admin" className="flex flex-col gap-3">
       <SectionHeader title="통제·공사 시나리오" />
+      <Button
+        size="sm"
+        variant="secondary"
+        data-qa="road-control-toggle"
+        aria-pressed={roadControl}
+        icon={<MapIcon aria-hidden="true" className="h-4 w-4" />}
+        className="self-start aria-pressed:bg-surface-2 aria-pressed:text-ink"
+        onClick={() => (roadControl ? topDownModeStore.exit("panel") : topDownModeStore.enter("panel"))}
+      >
+        {roadControl ? "도로 통제 모드 끄기" : "도로 통제 모드 (위에서 보기)"}
+      </Button>
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <Segmented kind="radio" label="대상 종류" options={TARGET_OPTIONS} value={targetType} onChange={setTargetType} />
         <div className="flex flex-col gap-1">
