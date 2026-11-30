@@ -39,6 +39,14 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   // 길찾기의 출발·도착 건물을 함께(건물 묶음 시점과 같은 거리).
   const flyToBuildings = useCallback((elementIds) => flyToFocus(`buildings:${elementIds.join("+")}`, elementIds, CLUSTER_OFFSET), [flyToFocus]);
 
+  // 정해진 자리({ position, target }, 장면 좌표)로 날아간다. 도로 통제 모드의 수직 시점이 쓴다. 비행을 시작하지 못하면 false.
+  const flyToView = useCallback((view, callbacks) => {
+    stopTour();
+    const flying = flyTo({ id: "view", position: view.position, target: view.target }, callbacks);
+    if (flying) setActivePresetId(null);
+    return flying;
+  }, [flyTo, stopTour]);
+
   // 처음 시점(카메라 단추·H 키): 전체 시점으로 돌아간다.
   const goHome = useCallback(() => selectPreset(OVERVIEW_PRESET), [selectPreset]);
 
@@ -55,7 +63,7 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   }, [onOrbitEnd]);
 
   return {
-    controlsRef, activePresetId, activePresetRef, selectPreset, goHome, flyToBuilding, flyToBuildings, touring, toggleTour, stopTour,
+    controlsRef, activePresetId, activePresetRef, selectPreset, goHome, flyToBuilding, flyToBuildings, flyToView, touring, toggleTour, stopTour,
     handleOrbitStart, handleOrbitEnd,
   };
 }

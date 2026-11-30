@@ -11,6 +11,7 @@ import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "../campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield, sampleHeight } from "../terrain/heightfield.mjs";
 import { RestrictionOverlay } from "../restrictions/RestrictionOverlay";
 import { CampusRouteLayer } from "../navigation/CampusRouteLayer";
+import { RestrictionPreviewLayer } from "../restrictions/RestrictionPreviewLayer";
 
 export { CAMPUS_TRAFFIC_COORDINATE_CONFIG };
 
@@ -95,6 +96,7 @@ export function CampusTrafficSimulation({ contactShadows = false, restrictions =
         labelsHidden={labelsHidden}
       />
     )}
+    <RestrictionPreviewLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} labelsHidden={labelsHidden} />
     <CampusRouteLayer
       coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG}
       resolveHeight={resolveHeight}
