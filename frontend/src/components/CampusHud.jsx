@@ -1,5 +1,5 @@
-import { forwardRef, useCallback, useRef } from "react";
-import { ArrowLeft, CloudSun, Hospital, Pause, Play, Presentation } from "lucide-react";
+import { forwardRef, useCallback, useRef, useState } from "react";
+import { ArrowLeft, CloudSun, Hospital, Navigation, Pause, Play, Presentation } from "lucide-react";
 import { Button } from "../ui/Button.jsx";
 import { cx } from "../ui/cx.mjs";
 import { CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
@@ -12,6 +12,8 @@ import { SearchField } from "./SearchField";
 import { TimeSlider } from "./TimeSlider";
 import { FOLLOW_MOTION, FOLLOW_ROOT, usePanelFollow } from "./hud/usePanelFollow.mjs";
 import { medSiteView, useMedSiteActive } from "../medSite/medSiteView.mjs";
+import { RoutePlanner } from "../navigation/RoutePlanner";
+import { campusRouteStore } from "../navigation/campusRouteStore";
 
 const PRESSED = "aria-pressed:bg-surface-2 aria-pressed:text-ink";
 const sceneTimeReadout = (minuteOfDay) => `장면 ${formatMinuteOfDay(minuteOfDay)}`;
@@ -19,14 +21,15 @@ const sceneTimeReadout = (minuteOfDay) => `장면 ${formatMinuteOfDay(minuteOfDa
 export const PHONE_SEARCH_PLACEHOLDER = "건물 검색";
 
 // 두 대시보드가 같이 쓰는 지도 위 조작. 위쪽 한 줄(hud-bar)은 검색, 시점 메뉴, 오른쪽 끝의 moreMenu다. 학교 이름은 지도 폭의
-// 가운데에 그림자 글자로 놓고, 폭이 좁으면 그 줄 아래로 내린다. 끊긴 피드는 패널 현황 탭 아이콘의 점이 알린다. 시간 카드는 왼쪽 아래, 카메라 묶음은 오른쪽 아래(폰은 토글 하나)에 놓인다.
+// 가운데에 그림자 글자로 놓고, 단추 줄과 겹칠 만큼 폭이 좁으면(1560px 이하) 그 줄 아래로 내린다. 끊긴 피드는 패널 현황 탭 아이콘의 점이 알린다. 시간 카드는 왼쪽 아래, 카메라 묶음은 오른쪽 아래(폰은 토글 하나)에 놓인다.
 // 장면 시각은 시간 카드에만 보인다. 오른쪽은 패널(레일)이 차지한 폭만큼 비키고, 패널이 미끄러지는 동안 오른쪽 묶음이
 // 패널과 같은 transform으로 따라간다(usePanelFollow). camera는 덕 타이핑이다: Main는 controlsRef, VWorld는
 // zoomBy·rotateBy를 준다. 비교는 인스펙터가 맡는다. 지도보다 앞에 두어 Tab이 라벨보다 먼저 닿는다.
+// route({ registry, selectedId })를 넘기면 시점 메뉴 옆에 길찾기 단추가 생기고, 누르면 검색 줄 아래에 길찾기 카드를 뛄운다.
 export const CampusHud = forwardRef(function CampusHud(
   {
     mode = "desktop", insetRight, camera, clock, playing, onPlayingChange, presenting = false, onTogglePresentation,
-    tour = null, search = null, moreMenu = null, sceneWeather = null, sheetDetent = null, medSiteSwitch = false,
+    tour = null, search = null, moreMenu = null, sceneWeather = null, sheetDetent = null, medSiteSwitch = false, route = null,
   },
   ref,
 ) {
@@ -45,6 +48,13 @@ export const CampusHud = forwardRef(function CampusHud(
   const sheetFull = phone && sheetDetent === "full";
   const cameraReady = camera.ready !== false;
   const medSite = useMedSiteActive() && medSiteSwitch;
+  const [routeOpen, setRouteOpen] = useState(false);
+  const routeShown = Boolean(route) && routeOpen && !medSite;
+  // 카드를 닫으면 지도 위 경로도 지운다. 카드 없이 남은 선은 무엇을 뜻하는지 알 수 없다.
+  const toggleRoute = () => {
+    if (routeOpen) campusRouteStore.clear();
+    setRouteOpen(!routeOpen);
+  };
   const toggleMedSite = () => {
     medSiteView.setActive(!medSite);
     if (medSite) camera.goHome?.();
@@ -78,7 +88,7 @@ export const CampusHud = forwardRef(function CampusHud(
       className={cx("pointer-events-none absolute left-0 top-0 z-[6] transition-none [container-type:inline-size]", FOLLOW_ROOT, sheetFull && "invisible")}
       style={{ right: follow.right, bottom: phone ? `${SHELL_PEEK_HEIGHT}px` : "0px" }}
     >
-      <Wordmark className="absolute left-1/2 top-4 flex h-10 -translate-x-1/2 items-center whitespace-nowrap text-body font-semibold text-on-primary [text-shadow:var(--shadow-scene-text)] [@container(max-width:760px)]:top-[3.75rem] [@container(max-width:760px)]:h-6 [@container(max-width:760px)]:text-caption" />
+      <Wordmark className="absolute left-1/2 top-4 flex h-10 -translate-x-1/2 items-center whitespace-nowrap text-body font-semibold text-on-primary [text-shadow:var(--shadow-scene-text)] [@container(max-width:1560px)]:top-[3.75rem] [@container(max-width:1560px)]:h-6 [@container(max-width:1560px)]:text-caption" />
       <div data-qa="hud-bar" className="absolute left-4 right-4 top-4 flex min-w-0 flex-nowrap items-center gap-2">
         {search && !medSite && (
           <SearchField
@@ -91,12 +101,23 @@ export const CampusHud = forwardRef(function CampusHud(
         {cameraReady && !medSite && (
           <HudToolbar presets={CAMERA_PRESETS} activeId={camera.activePresetId} onSelect={camera.selectPreset} compact={phone} />
         )}
+        {route && !medSite && <RouteToggle open={routeOpen} onToggle={toggleRoute} compact={phone} />}
         {medSiteSwitch && <MedSiteToggle active={medSite} onToggle={toggleMedSite} compact={phone} />}
         <div className={cx("ml-auto flex shrink-0 items-center gap-2", FOLLOW_MOTION)} style={follow.style}>
           {moreMenu}
         </div>
       </div>
       {medSite && <MedSiteCard phone={phone} />}
+      {routeShown && (
+        <RoutePlanner
+          registry={route.registry}
+          selectedId={route.selectedId}
+          onClose={toggleRoute}
+          onRouteReady={camera.flyToBuildings}
+          compact={phone}
+          className="pointer-events-auto absolute left-4 top-36 w-[min(24rem,calc(100%-2rem))]"
+        />
+      )}
       <TimeSlider
         minuteOfDay={clock.sceneMinuteOfDay}
         onMinuteChange={clock.setSceneMinuteOfDay}
@@ -146,6 +167,23 @@ export function PresentationToggle({ presenting, onToggle, className }) {
       className={cx("pointer-events-auto whitespace-nowrap", className)}
     >
       {presenting ? "발표 모드 끝내기" : "발표 모드"}
+    </Button>
+  );
+}
+
+// 건물 간 길찾기 카드를 열고 닫는다. 폰에서는 아이콘만 둔다.
+function RouteToggle({ open, onToggle, compact }) {
+  return (
+    <Button
+      data-qa="route-toggle"
+      aria-pressed={open}
+      iconOnly={compact}
+      label={compact ? "길찾기" : undefined}
+      icon={<Navigation aria-hidden="true" className="h-4 w-4" />}
+      onClick={onToggle}
+      className={cx("pointer-events-auto shrink-0 whitespace-nowrap", PRESSED)}
+    >
+      길찾기
     </Button>
   );
 }

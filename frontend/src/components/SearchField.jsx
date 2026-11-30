@@ -27,8 +27,9 @@ function writeRecents(storage, ids) {
 // 칸에 포커스가 오면 최근 검색 5개를 보인다. Enter나 결과 클릭은 칩을 누른 것과 같은 선택(onPick(entry))이다.
 // registry: buildLabelRegistry 결과(Map) 또는 항목 배열. 지도에서 / 키를 누르면 이 칸으로 온다(useCameraKeys).
 // placeholder: 폰 HUD처럼 칸이 좁으면 부르는 쪽이 짧은 문구를 넘긴다(긴 예시 문구가 중간에서 잘리지 않게).
+// label: 한 화면에 검색칸이 여럿일 때(길찾기 출발·도착) 칸마다 다른 접근성 이름을 준다.
 export const SEARCH_PLACEHOLDER = "건물 이름, 코드 (예: 도서관, D4)";
-export function SearchField({ registry, onPick, className = "", placeholder = SEARCH_PLACEHOLDER, storage = globalThis.localStorage }) {
+export function SearchField({ registry, onPick, className = "", placeholder = SEARCH_PLACEHOLDER, label = "건물 검색", storage = globalThis.localStorage }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -94,7 +95,7 @@ export function SearchField({ registry, onPick, className = "", placeholder = SE
           ref={inputRef}
           type="search"
           role="combobox"
-          aria-label="건물 검색"
+          aria-label={label}
           aria-expanded={expanded}
           aria-controls={listId}
           aria-autocomplete="list"
