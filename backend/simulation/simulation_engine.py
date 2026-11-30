@@ -20,6 +20,7 @@ try:
     from .schemas import RestrictionRequest
     from .scenario_manager import ScenarioManager
     from .statistics_manager import StatisticsManager
+    from .surface_keeper import SurfaceKeeper
     from .trip_manager import TripManager
 except ImportError:
     from data_loader import load_json
@@ -36,6 +37,7 @@ except ImportError:
     from schemas import RestrictionRequest
     from scenario_manager import ScenarioManager
     from statistics_manager import StatisticsManager
+    from surface_keeper import SurfaceKeeper
     from trip_manager import TripManager
 
 
@@ -63,6 +65,9 @@ class SimulationEngine:
         walkable, roads = load_polygon_indexes(self.data_dir)
         # surface under each agent (crossing over road over the rest where they overlap); None without polygon files
         self.surface_index = PolygonIndex.merge(*(index for index in (walkable, roads) if index is not None), priority=("crossing", "crossing_estimated", "sidewalk", "island", "walkway_estimated", "plaza", "road", "lot")) if (walkable or roads) else None
+        # cars keep inside the carriageway and people on walkable surfaces, per position and travel direction
+        if self.surface_index is not None:
+            self.graph.surface_keeper = SurfaceKeeper(self.surface_index)
         self.routes = self.graph  # compatibility for callers that inspect route_id
         self.scenarios = ScenarioManager(self.data_dir / "sample_scenario.json")
         self.risk_engine = RiskEngine(self.data_dir / "risk_config.json")
@@ -191,7 +196,7 @@ class SimulationEngine:
                         distance = candidate
                         break
                 entity["route_distance"] = distance
-                x, z, heading, segment = self.graph.interpolate(path, distance, entity_type)
+                x, z, heading, segment = self.graph.pose(path, distance, entity_type, self._body_length(entity))
                 entity.update({"x": x, "z": z, "previous_x": x, "previous_z": z, "heading": heading, "current_segment": segment, "route_progress": distance / path.total_length})
                 self._update_spatial_state(entity, path, segment)
                 self.statistics_manager.reposition(entity, self.simulation_time)
@@ -241,7 +246,7 @@ class SimulationEngine:
             if path is not None:
                 self.paths[entity["id"]] = path
                 self.planned_edges[entity["type"]].update(path.edge_ids)
-                x, z, _, _ = self.graph.interpolate(path, entity["route_distance"], entity["type"])
+                x, z, _, _ = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
                 entity["_reroute_blend"] = (entity["x"] - x, entity["z"] - z, self.simulation_time + REROUTE_BLEND_S)
                 self._update_spatial_state(entity, path, entity["current_segment"])
                 rerouted += 1
@@ -249,6 +254,11 @@ class SimulationEngine:
 
     def remove_restriction(self, restriction_id: str) -> None:
         self.restrictions.remove(restriction_id)
+
+    @staticmethod
+    def _body_length(entity: Dict) -> float:
+        # cars only: people and scooters are short enough to follow the line point-wise
+        return float(entity["dimensions"].get("length", 0.0)) if entity["type"] == "car" else 0.0
 
     def _with_reroute_blend(self, entity: Dict, x: float, z: float) -> Tuple[float, float]:
         dx, dz, until = entity.get("_reroute_blend", (0.0, 0.0, 0.0))
@@ -393,10 +403,14 @@ class SimulationEngine:
             entity["previous_x"], entity["previous_y"], entity["previous_z"] = entity["x"], entity["y"], entity["z"]
             travelled = entity["speed"] * dt
             entity["route_distance"] = min(path.total_length, float(entity["route_distance"]) + travelled)
-            x, z, raw_heading, segment = self.graph.interpolate(path, entity["route_distance"], entity["type"])
+            x, z, raw_heading, segment = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
             x, z = self._with_reroute_blend(entity, x, z)
-            heading_delta = (raw_heading - float(entity["heading"]) + 180) % 360 - 180
-            entity["heading"] = (float(entity["heading"]) + heading_delta * min(1.0, dt * 4.0)) % 360
+            if self._body_length(entity):
+                # the axle chord already turns smoothly; lagging it would swing the body over the kerb at a bend
+                entity["heading"] = raw_heading
+            else:
+                heading_delta = (raw_heading - float(entity["heading"]) + 180) % 360 - 180
+                entity["heading"] = (float(entity["heading"]) + heading_delta * min(1.0, dt * 4.0)) % 360
             entity["x"], entity["z"] = x, z
             entity["route_progress"] = entity["route_distance"] / max(path.total_length, 1e-9)
             self._update_spatial_state(entity, path, segment)
