@@ -190,6 +190,9 @@ when empty; `weather/.env` only fills gaps. Copy `weather/.env.example` to start
 - `WEATHER_CACHE_FILE`: default `weather/data/weather-cache.json`; a relative path resolves
   against the repository root; empty disables it. A failed write is logged, never an error.
 - `WEATHER_ENERGY_DB`: energy SQLite path.
+- `CORS_ORIGINS`: comma-separated extra browser origins for the weather and
+  simulation APIs (a deployed dashboard's public origin). Localhost and private
+  LAN origins are always allowed; the harness uses `HARNESS_CORS_ORIGIN_REGEX`.
 
 Auth (`common/campus_auth.py`, read by the weather and simulation processes):
 

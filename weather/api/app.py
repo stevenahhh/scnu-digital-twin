@@ -78,9 +78,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
+    # CORS_ORIGINS (comma-separated, same variable as the simulation API) adds a deployed dashboard's public origin.
     allow_origins=[
         "http://localhost:5173", "http://127.0.0.1:5173",
         "http://localhost:4173", "http://127.0.0.1:4173",
+        *(origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()),
     ],
     allow_origin_regex=(
         r"^http://(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}"
