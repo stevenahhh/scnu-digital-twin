@@ -202,6 +202,7 @@ function Dashboard() {
         onPlayingChange={setIsTimePlaying}
         sceneWeather={sceneWeather}
         search={{ registry: flow.labelRegistry, onPick: handleSearchPick }}
+        route={isCampus ? { registry: flow.labelRegistry, selectedId: selection.selectedId } : null}
         sheetDetent={viewportMode === "phone" ? (isCampus ? panelState.detent : "full") : null}
         medSiteSwitch
       />

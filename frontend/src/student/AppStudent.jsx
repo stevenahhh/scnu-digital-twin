@@ -52,7 +52,7 @@ const isStudentTab = (value) => STUDENT_TABS.some((tab) => tab.value === value);
 const NO_PLANS = Object.freeze({ status: "ready", plans: [], retry() {} });
 const noop = () => {};
 
-// 학생용 화면: 관리자 대시보드와 같은 3D 캠퍼스 위에 검색, 건물 정보, 현재 기상·주차, D4 강의실 현황만 둔다.
+// 학생용 화면: 관리자 대시보드와 같은 3D 캠퍼스 위에 검색, 건물 정보, 길찾기, 현재 기상·주차, D4 강의실 현황만 둔다.
 // 읽기 전용이다. 서버에 쓰는 기능(설치 계획, 시나리오, 시뮬레이션 제어)은 여기서 불러오지 않는다.
 export default function AppStudent() {
   const orbitControlsRef = useRef(null);
@@ -173,6 +173,7 @@ export default function AppStudent() {
         onPlayingChange={setIsTimePlaying}
         sceneWeather={sceneWeather}
         search={{ registry: flow.labelRegistry, onPick: handleSearchPick }}
+        route={isCampus ? { registry: flow.labelRegistry, selectedId: selection.selectedId } : null}
         sheetDetent={viewportMode === "phone" ? (isCampus ? panelState.detent : "full") : null}
         medSiteSwitch
       />

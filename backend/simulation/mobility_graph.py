@@ -25,6 +25,9 @@ SCOOTER_KERB_BIAS_M = 0.5
 VERTEX_BLEND_M = 3.0
 # route cost (m-equivalent) per metre of carriageway crossed without a crossing polygon: 1 km detour per 2 m
 UNMARKED_CROSSING_COST_PER_M = 500.0
+ZERO_OFFSET_KINDS = frozenset({"crosswalk", "building_entrance", "parking_connection", "parking_walk", "scooter_parking_connection", "pedestrian_gate", "vehicle_gate"})
+# connectors run off the drawn surfaces (into a doorway, across a gate or a lot apron): the surface keeper leaves them be
+UNKEPT_KINDS = ZERO_OFFSET_KINDS - {"crosswalk"}
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,8 @@ class MobilityGraph:
         # route_cost_multipliers (mobility_policy.json): {agent: {kind | kind + "_estimated": factor}}
         self.cost_multipliers = dict(self.metadata.get("route_cost_multipliers") or {})
         self._narrow_logged: set = set()
+        # SurfaceKeeper (set by the engine when polygon files exist): clamps the final lateral position to the surface
+        self.surface_keeper = None
         self.derived_lateral_offsets = dict(self.metadata.get("derived_lateral_offsets_m") or {
             "person": {"shared_path": 2.8, "sidewalk": 2.8},
             "scooter": {"shared_path": 1.4, "sidewalk": 1.4, "bike_lane": 1.4, "scooter_lane": 1.4, "allowed_road": -1.0},
@@ -303,7 +308,7 @@ class MobilityGraph:
         the right-hand half: -(width_m or 6.0) / 4. interpolate() adds the offset along the normal (-dz, dx), which
         points to the LEFT of the travel direction (dx, dz) in this x=east, z=north frame, so negative is right.
         """
-        if edge_kind in {"crosswalk", "building_entrance", "parking_connection", "parking_walk", "scooter_parking_connection", "pedestrian_gate", "vehicle_gate"}:
+        if edge_kind in ZERO_OFFSET_KINDS:
             return 0.0
         if derived:
             return float(self.derived_lateral_offsets.get(str(agent_type), {}).get(str(edge_kind), 0.0))
@@ -355,6 +360,7 @@ class MobilityGraph:
         first, second = path.points[segment], path.points[segment + 1]
         x = first[0] + (second[0] - first[0]) * ratio
         z = first[1] + (second[1] - first[1]) * ratio
+        base_x, base_z = x, z
         kind = path.edge_kinds[segment] if segment < len(path.edge_kinds) else None
         offset = self.lateral_offset(agent_type, kind, *self._segment_flags(path, segment))
         if offset:
@@ -393,8 +399,43 @@ class MobilityGraph:
                     vz += weight * ((ndx / nlen) * other - vz)
             x += vx
             z += vz
+        keeper = self.surface_keeper
+        if keeper is not None and keeper.handles(agent_type) and kind not in UNKEPT_KINDS:
+            dx, dz = second[0] - first[0], second[1] - first[1]
+            segment_length = max(math.hypot(dx, dz), 1e-9)
+            nx, nz = -dz / segment_length, dx / segment_length
+            applied = (x - base_x) * nx + (z - base_z) * nz
+            shift = keeper.clamp(agent_type, base_x, base_z, nx, nz, applied) - applied
+            x += nx * shift
+            z += nz * shift
         heading = (math.degrees(math.atan2(second[0] - first[0], second[1] - first[1])) + 360) % 360
         return x, z, heading, segment
+
+    def pose(self, path: GraphPath, distance: float, agent_type: str | None = None, body_length: float = 0.0) -> Tuple[float, float, float, int]:
+        """Centre and heading of a body of body_length whose rear and front axle points both follow the path.
+
+        The heading is the rear-to-front chord, so at a bend the body turns gradually and cuts the inside of the curve
+        like a car does, instead of pointing straight past the vertex until its centre reaches it. Without a body
+        length this is interpolate().
+        """
+        x, z, heading, segment = self.interpolate(path, distance, agent_type)
+        if body_length <= 0:
+            return x, z, heading, segment
+        half = body_length / 2
+        rx, rz, _, _ = self.interpolate(path, max(0.0, distance - half), agent_type)
+        fx, fz, _, _ = self.interpolate(path, min(path.total_length, distance + half), agent_type)
+        chord = math.hypot(fx - rx, fz - rz)
+        if chord < 0.1:
+            return x, z, heading, segment
+        mx, mz = (rx + fx) / 2, (rz + fz) / 2
+        # The axle points are already kept on the surface. The chord centre is not clamped again: across a bend the chord
+        # normal meets the kerb at a grazing angle, its cross-section changes from step to step and the car would jump.
+        # In a tight bend (chord well short of the body) the chord centre falls off the road and the chord normal runs
+        # along it, so between 80 % and 65 % of the body length (sharper than a right-angle turn) the centre moves back
+        # to the (kept) line point.
+        weight = min(1.0, max(0.0, (chord / body_length - 0.65) / 0.15))
+        mx, mz = x + (mx - x) * weight, z + (mz - z) * weight
+        return mx, mz, (math.degrees(math.atan2(fx - rx, fz - rz)) + 360) % 360, segment
 
     def predict_trajectory(
         self,

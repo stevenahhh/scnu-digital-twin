@@ -12,7 +12,7 @@ export const D4_CAMERA_OFFSET = Object.freeze([60, 50, 60]);
 export const FLY_DURATION_MS = 800;
 export const TOUR_INTERVAL_MS = 6000;
 
-const CLUSTER_OFFSET = Object.freeze([0, 150, 150]);
+export const CLUSTER_OFFSET = Object.freeze([0, 150, 150]);
 
 export const CAMERA_PRESETS = Object.freeze([
   {

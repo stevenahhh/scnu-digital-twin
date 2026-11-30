@@ -55,6 +55,8 @@ build outputs when mapping product code.
 | Traffic simulation | `backend/simulation/main.py` | FastAPI + WebSocket, port 8002 |
 | Assistant harness | `backend/harness/main.py`, `backend/harness/loop.py` | `/chat/*` API, turn loop, eval sandbox; see `backend/harness/AGENTS.md` |
 | Twin MCP server | `backend/twin_mcp/server.py` | Tools, `twin://` resources, prompts; `python -m twin_mcp` for stdio |
+| Building-to-building route | `backend/simulation/guide_network.py`, `frontend/src/navigation/` | `GET /api/simulation/route`; HUD `길찾기` card, route drawn in the scene; estimated |
+| Lane and sidewalk keeping | `backend/simulation/surface_keeper.py` | Clamps agents to road/walkable polygons per travel direction |
 | Road and building restrictions | `backend/simulation/restriction_manager.py`, `frontend/src/restrictions/` | `RD_*` closures reroute agents, `BLD_*` alerts; kept in memory |
 | Safety-report PoC | `TrafficSafety/` | Separate OCR/NLP/Streamlit PoC |
 

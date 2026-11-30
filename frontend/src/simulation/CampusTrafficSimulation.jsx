@@ -10,6 +10,7 @@ import { CAMPUS_TRAFFIC_COORDINATE_CONFIG, campusModelCenter } from "./utils/cam
 import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "../campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield, sampleHeight } from "../terrain/heightfield.mjs";
 import { RestrictionOverlay } from "../restrictions/RestrictionOverlay";
+import { CampusRouteLayer } from "../navigation/CampusRouteLayer";
 
 export { CAMPUS_TRAFFIC_COORDINATE_CONFIG };
 
@@ -94,6 +95,12 @@ export function CampusTrafficSimulation({ contactShadows = false, restrictions =
         labelsHidden={labelsHidden}
       />
     )}
+    <CampusRouteLayer
+      coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG}
+      resolveHeight={resolveHeight}
+      modelCenter={modelCenter}
+      labelsHidden={labelsHidden}
+    />
     <NetworkDebugLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} enabled={editorEnabled && showNetwork} />
     <RouteDigitizerLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} />
   </>;

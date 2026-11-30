@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Tuple
 
 try:
     from .data_loader import load_json
+    from .guide_network import GUIDE_TYPE, SOURCE_TYPES, GuideNetwork, build_guide_network
     from .interaction_manager import InteractionManager
     from .conflict_area import ConflictAreaManager
     from .behavior_manager import BehaviorManager
@@ -20,9 +21,11 @@ try:
     from .schemas import RestrictionRequest
     from .scenario_manager import ScenarioManager
     from .statistics_manager import StatisticsManager
+    from .surface_keeper import SurfaceKeeper
     from .trip_manager import TripManager
 except ImportError:
     from data_loader import load_json
+    from guide_network import GUIDE_TYPE, SOURCE_TYPES, GuideNetwork, build_guide_network
     from interaction_manager import InteractionManager
     from conflict_area import ConflictAreaManager
     from behavior_manager import BehaviorManager
@@ -36,6 +39,7 @@ except ImportError:
     from schemas import RestrictionRequest
     from scenario_manager import ScenarioManager
     from statistics_manager import StatisticsManager
+    from surface_keeper import SurfaceKeeper
     from trip_manager import TripManager
 
 
@@ -47,6 +51,17 @@ ACCELERATION = {
 }
 # A new next edge can change the lane offset on the current one (about 1 m at most); fade that out instead of snapping.
 REROUTE_BLEND_S = 1.0
+# Building-to-building guidance (estimated): average walking speed, and how far a building point may be from the network.
+GUIDE_WALK_SPEED_MPS = 1.3
+GUIDE_MAX_SNAP_M = 250.0
+
+
+class RouteRequestError(ValueError):
+    """A guidance request the network cannot answer as asked (same place, too far from any path)."""
+
+
+class RouteNotFound(LookupError):
+    """No connection between the two points (for example every link closed by a restriction)."""
 
 
 class SimulationEngine:
@@ -63,7 +78,11 @@ class SimulationEngine:
         walkable, roads = load_polygon_indexes(self.data_dir)
         # surface under each agent (crossing over road over the rest where they overlap); None without polygon files
         self.surface_index = PolygonIndex.merge(*(index for index in (walkable, roads) if index is not None), priority=("crossing", "crossing_estimated", "sidewalk", "island", "walkway_estimated", "plaza", "road", "lot")) if (walkable or roads) else None
+        # cars keep inside the carriageway and people on walkable surfaces, per position and travel direction
+        if self.surface_index is not None:
+            self.graph.surface_keeper = SurfaceKeeper(self.surface_index)
         self.routes = self.graph  # compatibility for callers that inspect route_id
+        self._guide: Optional[GuideNetwork] = None
         self.scenarios = ScenarioManager(self.data_dir / "sample_scenario.json")
         self.risk_engine = RiskEngine(self.data_dir / "risk_config.json")
         self.od = ODManager(self.data_dir / "od_demand.json", self.graph, self.random)
@@ -191,7 +210,7 @@ class SimulationEngine:
                         distance = candidate
                         break
                 entity["route_distance"] = distance
-                x, z, heading, segment = self.graph.interpolate(path, distance, entity_type)
+                x, z, heading, segment = self.graph.pose(path, distance, entity_type, self._body_length(entity))
                 entity.update({"x": x, "z": z, "previous_x": x, "previous_z": z, "heading": heading, "current_segment": segment, "route_progress": distance / path.total_length})
                 self._update_spatial_state(entity, path, segment)
                 self.statistics_manager.reposition(entity, self.simulation_time)
@@ -241,7 +260,7 @@ class SimulationEngine:
             if path is not None:
                 self.paths[entity["id"]] = path
                 self.planned_edges[entity["type"]].update(path.edge_ids)
-                x, z, _, _ = self.graph.interpolate(path, entity["route_distance"], entity["type"])
+                x, z, _, _ = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
                 entity["_reroute_blend"] = (entity["x"] - x, entity["z"] - z, self.simulation_time + REROUTE_BLEND_S)
                 self._update_spatial_state(entity, path, entity["current_segment"])
                 rerouted += 1
@@ -249,6 +268,11 @@ class SimulationEngine:
 
     def remove_restriction(self, restriction_id: str) -> None:
         self.restrictions.remove(restriction_id)
+
+    @staticmethod
+    def _body_length(entity: Dict) -> float:
+        # cars only: people and scooters are short enough to follow the line point-wise
+        return float(entity["dimensions"].get("length", 0.0)) if entity["type"] == "car" else 0.0
 
     def _with_reroute_blend(self, entity: Dict, x: float, z: float) -> Tuple[float, float]:
         dx, dz, until = entity.get("_reroute_blend", (0.0, 0.0, 0.0))
@@ -393,10 +417,14 @@ class SimulationEngine:
             entity["previous_x"], entity["previous_y"], entity["previous_z"] = entity["x"], entity["y"], entity["z"]
             travelled = entity["speed"] * dt
             entity["route_distance"] = min(path.total_length, float(entity["route_distance"]) + travelled)
-            x, z, raw_heading, segment = self.graph.interpolate(path, entity["route_distance"], entity["type"])
+            x, z, raw_heading, segment = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
             x, z = self._with_reroute_blend(entity, x, z)
-            heading_delta = (raw_heading - float(entity["heading"]) + 180) % 360 - 180
-            entity["heading"] = (float(entity["heading"]) + heading_delta * min(1.0, dt * 4.0)) % 360
+            if self._body_length(entity):
+                # the axle chord already turns smoothly; lagging it would swing the body over the kerb at a bend
+                entity["heading"] = raw_heading
+            else:
+                heading_delta = (raw_heading - float(entity["heading"]) + 180) % 360 - 180
+                entity["heading"] = (float(entity["heading"]) + heading_delta * min(1.0, dt * 4.0)) % 360
             entity["x"], entity["z"] = x, z
             entity["route_progress"] = entity["route_distance"] / max(path.total_length, 1e-9)
             self._update_spatial_state(entity, path, segment)
@@ -498,6 +526,62 @@ class SimulationEngine:
             "trajectory": self.statistics_manager.trajectory(agent_id),
             "recent_risk_events": related[:20],
             "current_ttc": next((event.get("ttc") for event in related if event.get("ttc") is not None), None),
+        }
+
+    @property
+    def guide(self) -> GuideNetwork:
+        # built on the first guidance request (a fraction of a second), not at every engine start
+        if self._guide is None:
+            self._guide = build_guide_network(self.graph)
+        return self._guide
+
+    def _guide_anchor(self, poi_id: Optional[str], x: float, z: float) -> Tuple[str, float]:
+        """Guide junction for a building point: its surveyed entrance when the network has one, else the nearest junction."""
+        poi = self.graph.pois.get(poi_id or "")
+        if poi and "person" in poi.get("allowed_types", ()):
+            entrance = self.graph.nodes[self.graph.anchor_node(poi_id, "person")]
+            node_id, _ = self.guide.snap(float(entrance["x"]), float(entrance["z"]))
+        else:
+            node_id, _ = self.guide.snap(x, z)
+        node = self.guide.graph.nodes[node_id]
+        return node_id, math.hypot(float(node["x"]) - x, float(node["z"]) - z)
+
+    def building_route(self, start: Tuple[float, float], end: Tuple[float, float], start_id: Optional[str] = None, end_id: Optional[str] = None) -> Dict:
+        """One route between two points (building anchors), avoiding links closed to every mode that may use them."""
+        if math.dist(start, end) < 1.0:
+            raise RouteRequestError("출발지와 도착지가 같습니다.")
+        origin, origin_snap = self._guide_anchor(start_id, *start)
+        destination, destination_snap = self._guide_anchor(end_id, *end)
+        if max(origin_snap, destination_snap) > GUIDE_MAX_SNAP_M:
+            raise RouteRequestError("캠퍼스 경로망에서 너무 먼 위치입니다.")
+        blocked = self.restrictions.blocked
+        # a link stays open while any mode that may use it still can (a vehicles-only closure leaves the pavement open)
+        closed = {
+            edge_id for edge_id in blocked["person"] | blocked["car"]
+            if all(edge_id in blocked[kind] for kind in SOURCE_TYPES if kind in self.graph.edges[edge_id].allowed_types)
+        }
+        steps = [] if origin == destination else self.guide.graph.find_route(origin, destination, GUIDE_TYPE, blocked_edges=self.guide.closed(closed))
+        if steps is None:
+            raise RouteNotFound("두 건물을 잇는 경로가 없습니다.")
+        node = self.guide.graph.nodes[origin]
+        points = [tuple(start), (float(node["x"]), float(node["z"]))]
+        for step in steps:
+            points.extend(step.points)
+        points.append(tuple(end))
+        deduped = [points[0]]
+        for point in points[1:]:
+            if math.dist(point, deduped[-1]) > 0.05:
+                deduped.append(point)
+        length = sum(math.dist(a, b) for a, b in zip(deduped, deduped[1:]))
+        return {
+            "points": [[round(x, 2), round(z, 2)] for x, z in deduped],
+            "length_m": round(length, 1),
+            "walking_minutes": max(1, round(length / GUIDE_WALK_SPEED_MPS / 60)),
+            "estimated": True,
+            "basis": "캠퍼스 보행·차량 경로망 기준 추정 경로, 도보 1.3 m/s 가정",
+            "from": {"node_id": origin, "snap_m": round(origin_snap, 1)},
+            "to": {"node_id": destination, "snap_m": round(destination_snap, 1)},
+            "edge_ids": [step.edge.edge_id for step in steps],
         }
 
     def risk_event_detail(self, event_id: str) -> Dict:
