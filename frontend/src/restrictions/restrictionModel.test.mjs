@@ -33,6 +33,19 @@ test("the ribbon alternates stripes along the road at the requested width", () =
   assert.deepEqual([...ribbon.positions.slice(0, 6)], [0, 1, 2, 0, 1, -2]);
 });
 
+test("the ribbon rounds a corner and its pieces join edge to edge", () => {
+  const ribbon = restrictionRibbon([[[0, 0], [20, 0], [20, 20]]], ([x, z]) => [x, 0, z], { halfWidth: 1, stripe: 3 });
+  const quads = ribbon.positions.length / 12;
+  assert.ok(quads > 14, `a 40 m road in 3 m stripes plus the rounded corner, got ${quads} pieces`);
+  for (let quad = 0; quad + 1 < quads; quad += 1) {
+    const end = ribbon.positions.slice(quad * 12 + 6, quad * 12 + 12);
+    const next = ribbon.positions.slice((quad + 1) * 12, (quad + 1) * 12 + 6);
+    end.forEach((value, i) => assert.ok(Math.abs(value - next[i]) < 1e-9, `piece ${quad} leaves a gap`));
+  }
+  // the sharp corner at (20, 0) is cut: no vertex of the centre line sits on it
+  assert.ok(!ribbon.positions.some((_, i) => i % 3 === 0 && Math.abs(ribbon.positions[i] - 21) < 1e-6 && Math.abs(ribbon.positions[i + 2] + 1) < 1e-6));
+});
+
 test("the ribbon skips zero-length pieces and the label sits halfway along the road", () => {
   assert.equal(restrictionRibbon([[[1, 1], [1, 1]]], ([x, z]) => [x, 0, z]).indices.length, 0);
   assert.deepEqual(roadLabelPoint([[[0, 0], [10, 0]], [[10, 0], [10, 30]]]), [10, 10]);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createCampusRouteStore, describeRoute, endpointFromEntry, parseRoute, routeChevrons, routeQuery, routeStrip, smoothRoute,
+  createCampusRouteStore, describeRoute, endpointFromEntry, parseRoute, routeChevrons, routeQuery,
 } from "./campusRoute.mjs";
 
 const library = { elementId: "BLD_C1", displayName: "도서관", position: [10, 20, 30] };
@@ -40,31 +40,6 @@ test("chevrons sit at even spacing along the line and point the way to go", () =
   assert.equal(marks[0].angle, Math.PI / 2);
   assert.equal(marks.at(-1).angle, 0);
   assert.deepEqual(routeChevrons([[0, 0]], { spacing: 10 }), []);
-});
-
-const turn = (a, b, c) => {
-  const angle = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
-  return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
-};
-
-test("smoothing drops jitter and straight-line points but keeps both ends", () => {
-  const jitter = [[0, 0], [10, 0.4], [20, -0.3], [30, 0.2], [40, 0]];
-  assert.deepEqual(smoothRoute(jitter), [[0, 0], [40, 0]]);
-});
-
-test("smoothing rounds a right-angle corner into gentle turns", () => {
-  const smooth = smoothRoute([[0, 0], [20, 0], [20, 20]]);
-  assert.deepEqual([smooth[0], smooth.at(-1)], [[0, 0], [20, 20]]);
-  assert.ok(smooth.length > 3);
-  for (let i = 1; i + 1 < smooth.length; i += 1) assert.ok(turn(smooth[i - 1], smooth[i], smooth[i + 1]) < Math.PI / 4);
-});
-
-test("the strip runs at half width on both sides and meets at corners without gaps", () => {
-  const straight = routeStrip([[0, 0], [10, 0]], 1);
-  assert.deepEqual(straight, { left: [[0, 1], [10, 1]], right: [[0, -1], [10, -1]] });
-  const corner = routeStrip([[0, 0], [10, 0], [10, 10]], 1);
-  const close = (a, b) => a.every((value, i) => Math.abs(value - b[i]) < 1e-9);
-  assert.ok(close(corner.left[1], [9, 1]) && close(corner.right[1], [11, -1]));
 });
 
 test("the store asks once per endpoint pair and ignores answers for an older pair", () => {

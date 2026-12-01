@@ -1,4 +1,6 @@
 // 도로 통행제한·건물 공사 알림(시뮬레이션 서버의 /api/simulation/restrictions)을 화면에 쓰는 순수 함수들.
+import { densifyPolyline, polylineStrip, smoothPolyline } from "../utils/polyline.mjs";
+
 const ROAD_CAUSE = Object.freeze({ construction: "공사", event: "행사", other: "통제" });
 const BUILDING_STATUS = Object.freeze({ construction: "공사 중", event: "행사 중", other: "출입 주의" });
 const ROAD_ACCESS = Object.freeze({ vehicles: "차량 통행 제한", all: "전면 통제" });
@@ -28,32 +30,24 @@ export function describeRestriction(item) {
 export const buildingNotice = (items, elementId) => items.find((item) => item.target_type === "building" && item.target_id === elementId) ?? null;
 
 // 통제 구간의 줄무늬 띠. segments는 시뮬레이션 좌표 [x, z] 선들이고, toWorld([x, z])가 장면 좌표 [x, y, z]를 준다.
-// 사각형마다 꼭짓점 넷을 따로 두어 줄무늬 색이 섞이지 않게 하고, 길이를 stripe 길이로 나눠 도로마다 다르게 계산한다.
+// 선마다 잔떨림을 지우고 모서리를 둥글게 다듬은 뒤(smoothPolyline) stripe 길이로 나눠 하나로 이어진 띠(polylineStrip)로 펼친다.
+// 사각형마다 꼭짓점 넷을 따로 두어 줄무늬 색이 섞이지 않게 하고, 줄무늬는 선을 따라 잰 거리로 번갈아 칠한다.
 export function restrictionRibbon(segments, toWorld, { halfWidth = 3, stripe = 3 } = {}) {
   const positions = [];
   const indices = [];
   const stripes = [];
-  for (const line of segments) {
-    let index = 0;
+  for (const segment of segments) {
+    const line = densifyPolyline(smoothPolyline(segment), stripe);
+    if (line.length < 2) continue;
+    const { left, right } = polylineStrip(line, halfWidth);
+    let travelled = 0;
     for (let i = 0; i + 1 < line.length; i += 1) {
-      const [ax, az] = line[i];
-      const [bx, bz] = line[i + 1];
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length < 1e-6) continue;
-      const nx = -(bz - az) / length;
-      const nz = (bx - ax) / length;
-      const count = Math.max(1, Math.ceil(length / stripe));
-      for (let k = 0; k < count; k += 1) {
-        const base = positions.length / 3;
-        for (const t of [k / count, (k + 1) / count]) {
-          const x = ax + (bx - ax) * t;
-          const z = az + (bz - az) * t;
-          positions.push(...toWorld([x + nx * halfWidth, z + nz * halfWidth]), ...toWorld([x - nx * halfWidth, z - nz * halfWidth]));
-        }
-        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-        stripes.push(index % 2);
-        index += 1;
-      }
+      const length = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+      const base = positions.length / 3;
+      positions.push(...toWorld(left[i]), ...toWorld(right[i]), ...toWorld(left[i + 1]), ...toWorld(right[i + 1]));
+      indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      stripes.push(Number.isFinite(stripe) ? Math.floor((travelled + length / 2) / stripe) % 2 : 0);
+      travelled += length;
     }
   }
   return { positions, indices, stripes };
