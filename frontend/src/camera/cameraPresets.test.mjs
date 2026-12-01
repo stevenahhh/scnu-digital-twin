@@ -5,10 +5,13 @@ import {
   D4_CAMERA_OFFSET,
   D4_PRESET_ID,
   OVERVIEW_PRESET_ID,
-  easeInOutQuad,
+  FLY_MAX_DURATION_MS,
+  FLY_MIN_DURATION_MS,
+  easeInOutCubic,
   findCameraPreset,
+  flightDuration,
   focusViewFrom,
-  lerpView,
+  orbitLerpView,
   nextPresetId,
   resolveCameraPreset,
 } from "./cameraPresets.mjs";
@@ -80,22 +83,60 @@ test("the tour cycles through presets in order and wraps", () => {
   assert.equal(nextPresetId("x", []), null);
 });
 
-test("quadratic in-out easing is symmetric and clamped", () => {
-  assert.equal(easeInOutQuad(0), 0);
-  assert.equal(easeInOutQuad(0.5), 0.5);
-  assert.equal(easeInOutQuad(1), 1);
-  assert.equal(easeInOutQuad(-1), 0);
-  assert.equal(easeInOutQuad(2), 1);
-  assert.ok(easeInOutQuad(0.25) < 0.25);
-  assert.ok(easeInOutQuad(0.75) > 0.75);
-  assert.equal(easeInOutQuad(0.25) + easeInOutQuad(0.75), 1);
+test("cubic in-out easing is clamped, symmetric and gentle at both ends", () => {
+  assert.equal(easeInOutCubic(0), 0);
+  assert.equal(easeInOutCubic(0.5), 0.5);
+  assert.equal(easeInOutCubic(1), 1);
+  assert.equal(easeInOutCubic(-1), 0);
+  assert.equal(easeInOutCubic(2), 1);
+  assert.ok(easeInOutCubic(0.1) < 0.01);
+  assert.ok(Math.abs(easeInOutCubic(0.25) + easeInOutCubic(0.75) - 1) < 1e-12);
 });
 
-test("lerpView interpolates position and target together", () => {
-  const from = { position: [0, 0, 0], target: [10, 10, 10] };
-  const to = { position: [100, 50, -100], target: [20, 0, 0] };
-  assert.deepEqual(lerpView(from, to, 0.5), { position: [50, 25, -50], target: [15, 5, 5] });
-  assert.deepEqual(lerpView(from, to, 1), to);
+const close = (a, b, eps = 1e-6) => a.every((value, i) => Math.abs(value - b[i]) < eps);
+const orbit = (view) => {
+  const offset = view.position.map((value, axis) => value - view.target[axis]);
+  const radius = Math.hypot(...offset);
+  return { radius, polar: Math.acos(offset[1] / radius), azimuth: Math.atan2(offset[0], offset[2]) };
+};
+
+test("a flight orbits its moving target: distance changes evenly in scale, tilt and heading turn the short way", () => {
+  const from = { position: [0, 100, 100], target: [0, 0, 0] };
+  const to = { position: [20, 400, 0], target: [20, 0, -400] };
+  const mid = orbitLerpView(from, to, 0.5);
+  assert.ok(close(mid.target, [10, 0, -200]));
+  const { radius, polar } = orbit(mid);
+  assert.ok(Math.abs(radius - Math.sqrt(orbit(from).radius * orbit(to).radius)) < 1e-6);
+  assert.ok(Math.abs(polar - (orbit(from).polar + orbit(to).polar) / 2) < 1e-6);
+  assert.deepEqual(orbitLerpView(from, to, 1), to);
+  assert.ok(close(orbitLerpView(from, to, 0).position, from.position));
+  const west = { position: [-10, 10, -1], target: [0, 0, 0] };
+  const westOther = { position: [-10, 10, 1], target: [0, 0, 0] };
+  assert.ok(orbitLerpView(west, westOther, 0.5).position[0] < -9, "crossing behind the target goes the short way round");
+});
+
+test("flying to a straight-down view keeps the heading so the picture does not spin on arrival", () => {
+  const from = { position: [100, 100, 0], target: [0, 0, 0] };
+  const down = { position: [0, 300, 0.03], target: [0, 0, 0] };
+  const end = orbitLerpView(from, down, 1);
+  assert.ok(Math.abs(end.position[1] - 300) < 1e-3);
+  assert.ok(end.position[0] > 0 && Math.abs(end.position[2]) < 1e-6, "the camera stays on the side it came from");
+});
+
+test("a flight from a camera sitting on its target falls back to a straight line", () => {
+  const from = { position: [0, 0, 0], target: [0, 0, 0] };
+  const to = { position: [100, 200, 300], target: [10, 20, 30] };
+  assert.ok(close(orbitLerpView(from, to, 0.5).position, [50, 100, 150]));
+});
+
+test("longer flights take longer, within limits", () => {
+  const here = { position: [0, 100, 100], target: [0, 0, 0] };
+  assert.equal(flightDuration(here, here), FLY_MIN_DURATION_MS);
+  const far = { position: [600, 100, 100], target: [600, 0, 0] };
+  assert.equal(flightDuration(here, far), FLY_MAX_DURATION_MS);
+  const near = { position: [80, 100, 100], target: [80, 0, 0] };
+  const middle = flightDuration(here, near);
+  assert.ok(middle > FLY_MIN_DURATION_MS && middle < FLY_MAX_DURATION_MS);
 });
 
 test("focus view keeps the D4 distance and approaches from the side the camera is on", () => {

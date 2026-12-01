@@ -153,16 +153,50 @@ export function focusViewFrom(current, target, offset = D4_CAMERA_OFFSET) {
   return { position: [target[0] + ux * horizontal, target[1] + offset[1], target[2] + uz * horizontal], target: [...target] };
 }
 
-// 2차 가감속(quadratic in-out). 0..1 밖은 양 끝으로 고정한다.
-export function easeInOutQuad(t) {
+// 3차 가감속(cubic in-out): 출발과 도착이 2차보다 부드럽다. 0..1 밖은 양 끝으로 고정한다.
+export function easeInOutCubic(t) {
   const x = Math.min(1, Math.max(0, t));
-  return x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+  return x < 0.5 ? 4 * x * x * x : 1 - ((-2 * x + 2) ** 3) / 2;
 }
 
-export function lerpView(from, to, t) {
-  const mix = (a, b) => a + (b - a) * t;
+// 비행 시간: 가까운 이동은 짧게, 캠퍼스를 가로지르는 이동은 길게(장면 단위 이동량에 비례).
+export const FLY_MIN_DURATION_MS = 600;
+export const FLY_MAX_DURATION_MS = 1400;
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export function flightDuration(from, to) {
+  const travel = distance(from.position, to.position) + distance(from.target, to.target) / 2;
+  return Math.round(Math.min(FLY_MAX_DURATION_MS, Math.max(FLY_MIN_DURATION_MS, 450 + travel * 2.5)));
+}
+
+// 이 극각(라디안)보다 작으면 바로 위에서 내려다본다고 보고 방위를 상대 쪽에서 가져온다.
+const POLE = 0.02;
+function orbitOf(view) {
+  const offset = view.position.map((value, axis) => value - view.target[axis]);
+  const radius = Math.hypot(...offset);
+  if (radius < 1e-6) return null;
+  return { radius, polar: Math.acos(Math.min(1, Math.max(-1, offset[1] / radius))), azimuth: Math.atan2(offset[0], offset[2]) };
+}
+
+// 두 시점 사이 비행: 목표점은 직선으로 옮기고, 카메라는 그 목표점을 도는 구면좌표로 섞는다.
+// 거리는 비율로(로그), 기울기는 직선으로, 방위는 짧은 쪽으로 돈다. 위치를 직선으로 섞으면 중간에
+// 목표에 갑자기 다가갔다 멀어지고 기울기가 출렁인다. 한쪽이 바로 위 시점이면 다른 쪽 방위를 써서 도착 때 화면이 돌지 않는다.
+export function orbitLerpView(from, to, t) {
+  const target = from.target.map((value, axis) => value + (to.target[axis] - value) * t);
+  const a = orbitOf(from);
+  const b = orbitOf(to);
+  if (!a || !b) {
+    return { position: from.position.map((value, axis) => value + (to.position[axis] - value) * t), target };
+  }
+  const fromAzimuth = a.polar < POLE ? b.azimuth : a.azimuth;
+  const toAzimuth = b.polar < POLE ? a.azimuth : b.azimuth;
+  if (t >= 1 && b.polar >= POLE) return { position: [...to.position], target: [...to.target] };
+  const turn = Math.atan2(Math.sin(toAzimuth - fromAzimuth), Math.cos(toAzimuth - fromAzimuth));
+  const radius = a.radius * (b.radius / a.radius) ** t;
+  const polar = a.polar + (b.polar - a.polar) * t;
+  const azimuth = fromAzimuth + turn * t;
+  const flat = radius * Math.sin(polar);
   return {
-    position: from.position.map((value, axis) => mix(value, to.position[axis])),
-    target: from.target.map((value, axis) => mix(value, to.target[axis])),
+    position: [target[0] + flat * Math.sin(azimuth), target[1] + radius * Math.cos(polar), target[2] + flat * Math.cos(azimuth)],
+    target,
   };
 }

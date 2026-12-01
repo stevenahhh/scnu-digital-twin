@@ -27,28 +27,41 @@ function fakeClock() {
 const from = { position: [0, 0, 0], target: [0, 0, 0] };
 const to = { position: [100, 200, 300], target: [10, 20, 30] };
 
-test("flies with quadratic in-out timing and lands exactly on the target after the duration", () => {
+test("orbits around the target with cubic in-out timing and lands exactly on the target after the duration", () => {
   const clock = fakeClock();
   const engine = createFlyTo({ ...clock, durationMs: 800 });
   const applied = [];
   let finished = 0;
-  engine.start({ from, to, apply: (view) => applied.push(view), onFinish: () => finished++ });
+  const south = { position: [0, 100, 100], target: [0, 0, 0] };
+  const east = { position: [100, 100, 0], target: [0, 0, 0] };
+  engine.start({ from: south, to: east, apply: (view) => applied.push(view), onFinish: () => finished++ });
   assert.equal(engine.isActive(), true);
   assert.equal(applied.length, 0, "nothing is applied before the first frame");
 
   clock.advance(400);
-  assert.deepEqual(applied.at(-1), { position: [50, 100, 150], target: [5, 10, 15] });
+  // halfway round at the same distance and tilt, not cutting the corner closer to the target
+  const half = applied.at(-1).position;
+  assert.ok(Math.abs(half[0] - half[2]) < 1e-9 && Math.abs(Math.hypot(...half) - Math.hypot(0, 100, 100)) < 1e-9);
   assert.equal(finished, 0);
 
   clock.advance(200);
-  const atThreeQuarters = applied.at(-1).position[0];
-  assert.ok(atThreeQuarters > 75 && atThreeQuarters < 100, `eased-out progress at t=0.75 was ${atThreeQuarters}`);
+  const turned = Math.atan2(applied.at(-1).position[0], applied.at(-1).position[2]) / (Math.PI / 2);
+  assert.ok(turned > 0.75 && turned < 1, `eased-out progress at t=0.75 was ${turned}`);
 
   clock.advance(250);
-  assert.deepEqual(applied.at(-1), to);
+  assert.deepEqual(applied.at(-1), east);
   assert.equal(finished, 1);
   assert.equal(engine.isActive(), false);
   assert.equal(clock.pendingFrames(), 0);
+});
+
+test("a flight can carry its own duration", () => {
+  const clock = fakeClock();
+  const engine = createFlyTo({ ...clock, durationMs: 800 });
+  let finished = 0;
+  engine.start({ from, to, durationMs: 300, apply: () => {}, onFinish: () => finished++ });
+  clock.advance(310);
+  assert.equal(finished, 1);
 });
 
 test("cancel stops the flight, notifies onCancel and leaves no pending frame", () => {

@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { ACCENT_HEX } from "../ui/sceneTokens.mjs";
 import { threeToSimulation, simulationToThree } from "../simulation/utils/coordinateTransform";
 import { SimulationHttpError, describeSimulationError, getJson } from "../simulation/api/simulationHttp.mjs";
-import { parseRoute, routeChevrons, routeQuery, routeStrip, smoothRoute } from "./campusRoute.mjs";
+import { parseRoute, routeChevrons, routeQuery } from "./campusRoute.mjs";
+import { polylineStrip, smoothPolyline } from "../utils/polyline.mjs";
 import { campusRouteStore, useCampusRoute } from "./campusRouteStore";
 
 // 경로 띠와 방향 화살표의 크기(m). 장면 단위로는 coordinateConfig.scale을 곱한다.
@@ -70,12 +71,12 @@ export function CampusRouteLayer({ coordinateConfig, resolveHeight, modelCenter,
 
   const drawing = useMemo(() => {
     if (!route) return null;
-    // 교통망 선의 잔떨림과 꺾인 마디를 다듬고(smoothRoute), 꼭짓점에서 이어지는 띠 하나로 그린다(routeStrip).
-    const flat = smoothRoute(route.points.map(([x, z]) => {
+    // 교통망 선의 잔떨림과 꺾인 마디를 다듬고(smoothPolyline), 꼭짓점에서 이어지는 띠 하나로 그린다(polylineStrip).
+    const flat = smoothPolyline(route.points.map(([x, z]) => {
       const world = simulationToThree({ x, y: 0, z }, coordinateConfig);
       return [world.x, world.z];
     }), { tolerance: SMOOTH_TOLERANCE_M * scale });
-    const strip = routeStrip(flat, RIBBON_HALF_WIDTH_M * scale);
+    const strip = polylineStrip(flat, RIBBON_HALF_WIDTH_M * scale);
     const onGround = ([x, z]) => [x, resolveHeight({ x, z }) + RIBBON_LIFT, z];
     const positions = strip.left.flatMap((left, i) => [...onGround(left), ...onGround(strip.right[i])]);
     const indices = flat.slice(1).flatMap((_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2]);
