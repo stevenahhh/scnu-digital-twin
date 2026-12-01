@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Box3, Raycaster, Vector3 } from "three";
 import { clearOrbitInertia } from "./cameraCommands.mjs";
-import { FLY_DURATION_MS, easeInOutQuad, lerpView, resolveCameraPreset } from "./cameraPresets.mjs";
+import { FLY_DURATION_MS, easeInOutCubic, flightDuration, orbitLerpView, resolveCameraPreset } from "./cameraPresets.mjs";
 
 // prefers-reduced-motion: reduce 이면 비행 대신 바로 점프한다. matchMedia가 없는 환경(테스트, SSR)은 비행한다.
 export function prefersReducedMotion(matchMedia = globalThis.matchMedia) {
@@ -38,23 +38,23 @@ export function createFlyTo({
     if (t >= 1) {
       const finished = flight;
       flight = null;
-      finished.apply(finished.to);
+      finished.apply(orbitLerpView(finished.from, finished.to, 1));
       finished.onFinish?.();
       return;
     }
-    flight.apply(lerpView(flight.from, flight.to, easeInOutQuad(t)));
+    flight.apply(orbitLerpView(flight.from, flight.to, easeInOutCubic(t)));
     frame = requestFrame(tick);
   };
 
   return {
-    start({ from, to, apply, reducedMotion = false, onFinish, onCancel }) {
+    start({ from, to, apply, reducedMotion = false, onFinish, onCancel, durationMs: flightMs = durationMs }) {
       cancelFlight();
       if (reducedMotion) {
         apply(to);
         onFinish?.();
         return;
       }
-      flight = { from, to, apply, onFinish, onCancel, startedAt: now(), durationMs };
+      flight = { from, to, apply, onFinish, onCancel, startedAt: now(), durationMs: flightMs };
       frame = requestFrame(tick);
     },
     cancel: cancelFlight,
@@ -153,6 +153,7 @@ export function useFlyTo({ controlsRef, getScene }) {
       from,
       to,
       apply,
+      durationMs: flightDuration(from, to),
       reducedMotion: prefersReducedMotion(),
       onFinish: () => {
         setIsFlying(false);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  CAMPUS_TOP_DOWN, TOP_DOWN_POLAR, createTopDownModeStore, freeCameraKeyLabel, isFreeCameraKey, isMacPlatform, polarLimits, topDownHeight, topDownView,
+  CAMPUS_TOP_DOWN, TOP_DOWN_POLAR, createTopDownModeStore, freeCameraKeyLabel, isFreeCameraKey, isMacPlatform, polarLimits, springPolarLimits, topDownHeight, topDownView,
 } from "./topDownMode.mjs";
 
 test("the mode stays on while any reason still holds it", () => {
@@ -53,6 +53,20 @@ test("the lock waits for the flight to the top-down view so the camera does not 
   store.setFree(true);
   store.setFree(false);
   assert.equal(store.getState().settled, false);
+});
+
+test("tilt limits ease the camera into range instead of snapping it there", () => {
+  const usual = { minPolarAngle: 0.5, maxPolarAngle: 1.4 };
+  // leaving the mode with the camera straight down: the floor rises a step at a time
+  const rising = springPolarLimits(usual, 0, 0.2);
+  assert.ok(Math.abs(rising.minPolarAngle - 0.1) < 1e-12);
+  assert.equal(rising.settled, false);
+  // locking while still tilted: the ceiling comes down a step at a time
+  const falling = springPolarLimits({ minPolarAngle: 0, maxPolarAngle: TOP_DOWN_POLAR }, 1, 0.25);
+  assert.ok(Math.abs(falling.maxPolarAngle - (1 - 0.25 * (1 - TOP_DOWN_POLAR))) < 1e-12);
+  // a camera already in range gets the limits as they are, and a wider range never moves it
+  assert.deepEqual(springPolarLimits(usual, 0.8, 0.2), { ...usual, settled: true });
+  assert.deepEqual(springPolarLimits({ minPolarAngle: 0, maxPolarAngle: 1.4 }, 0.8, 0.2), { minPolarAngle: 0, maxPolarAngle: 1.4, settled: true });
 });
 
 test("the top-down view hangs the camera straight above its target", () => {

@@ -4,6 +4,7 @@ import { CityModel } from "../CityModel";
 import { OrbitGestures } from "../camera/OrbitGestures";
 import { ORBIT_DAMPING_FACTOR, ORBIT_LIMITS, TILT_LIMITS } from "../camera/cameraCommands.mjs";
 import { polarLimits } from "../camera/topDownMode.mjs";
+import { usePolarLimitSpring } from "../camera/usePolarLimitSpring.mjs";
 import { useTopDownMode } from "../camera/useTopDownMode";
 import { CAMPUS_MODEL_URL } from "../campusModelAsset.mjs";
 import { CampusLighting } from "../lighting/CampusLighting";
@@ -63,6 +64,7 @@ export const CampusScene = memo(function CampusScene({
   const medSite = useMedSiteActive();
   // 도로 통제 모드면 수직으로만 내려다본다(자유 카메라 키를 누르는 동안과 그 시점으로 날아가는 동안은 푼다)
   const polar = polarLimits(useTopDownMode(), TILT_LIMITS);
+  usePolarLimitSpring(controlsRef, polar);
   return (
     <>
       <color attach="background" args={[background]} />
@@ -133,8 +135,6 @@ export const CampusScene = memo(function CampusScene({
         zoomSpeed={1}
         minDistance={ORBIT_LIMITS.minDistance}
         maxDistance={ORBIT_LIMITS.maxDistance}
-        minPolarAngle={polar.minPolarAngle}
-        maxPolarAngle={polar.maxPolarAngle}
         target={[0, 0, 0]}
       />
       <OrbitGestures controlsRef={controlsRef} />

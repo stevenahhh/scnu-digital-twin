@@ -53,6 +53,15 @@ export function polarLimits(state, defaults) {
   return { minPolarAngle: 0, maxPolarAngle: defaults.maxPolarAngle };
 }
 
+// 기울기 범위를 한 번에 바꾸면 OrbitControls가 카메라를 한 프레임에 세우거나 눕힌다. 카메라(polar)가 범위 밖이면
+// 그 쪽 경계를 카메라 자리에서 출발해 프레임마다 k만큼만 목표로 옮겨 천천히 끌어들이고, 범위 안이면 목표 범위를 그대로 준다.
+export function springPolarLimits(target, polar, k) {
+  const SNAP = 1e-3;
+  const min = target.minPolarAngle > polar + SNAP ? polar + (target.minPolarAngle - polar) * k : target.minPolarAngle;
+  const max = target.maxPolarAngle < polar - SNAP ? polar - (polar - target.maxPolarAngle) * k : target.maxPolarAngle;
+  return { minPolarAngle: min, maxPolarAngle: max, settled: min === target.minPolarAngle && max === target.maxPolarAngle };
+}
+
 // 목표점 바로 위 height만큼 높은 카메라. z를 아주 조금 밀어 OrbitControls의 위 방향 계산이 성립하게 한다.
 export function topDownView(target, height) {
   const [x, y, z] = target;

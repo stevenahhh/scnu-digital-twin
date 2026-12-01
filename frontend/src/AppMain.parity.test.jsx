@@ -106,7 +106,7 @@ vi.mock("./features/energy/installations/installationPlanApi.mjs", async (import
 });
 
 import App from "./AppMain.jsx";
-import { CAMERA_PRESETS } from "./camera/cameraPresets.mjs";
+import { CAMERA_PRESETS, FLY_MAX_DURATION_MS } from "./camera/cameraPresets.mjs";
 
 const C5_TABS = ["건물", "현황", "에너지", "시뮬레이션"];
 const TRAFFIC_OFFLINE = "영상 분석 서버 연결 없음";
@@ -514,8 +514,9 @@ describe("Main and VWorld feature parity", () => {
       expect(midway.x).toBeGreaterThan(0);
       expect(midway.x).toBeLessThan(CAMERA_PRESETS[1].position[0]);
 
+      // the flight lasts longer the farther it goes, never more than FLY_MAX_DURATION_MS
       act(() => {
-        vi.advanceTimersByTime(600);
+        vi.advanceTimersByTime(FLY_MAX_DURATION_MS - 400 + 200);
       });
       expect(controls.object.position.toArray()).toEqual(CAMERA_PRESETS[1].position);
       expect(controls.target.toArray()).toEqual(CAMERA_PRESETS[1].target);
