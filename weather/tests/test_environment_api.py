@@ -39,3 +39,24 @@ def test_zone_environment_keeps_weather_when_air_quality_is_unavailable(monkeypa
     assert result["base_weather"]["air_quality_source"] == "unavailable"
     assert result["base_weather"]["pm10"] is None
     assert result["summary"]["air_quality_status"] == "정보 없음"
+
+
+def test_current_sky_comes_from_the_forecast_row_of_the_current_hour() -> None:
+    from datetime import datetime
+    from weather.processors.weather_timeline import KST, current_sky_from_forecast
+
+    rows = [
+        {"timestamp": "20261202T1500", "sky": "구름많음", "precipitation_type": 0},
+        {"timestamp": "20261202T1600", "sky": "흐림", "precipitation_type": 0},
+    ]
+    now = datetime(2026, 12, 2, 15, 54, tzinfo=KST)
+
+    sky = current_sky_from_forecast(rows, {"cloud_cover": 0.1, "precipitation_type": 0}, now)
+    assert sky == {"sky": "구름많음", "sky_cloud_cover": 0.55, "sky_forecast_at": "20261202T1500", "sky_source": "kma_forecast"}
+
+    # current rain outweighs a clearer forecast sky
+    rainy = current_sky_from_forecast(rows, {"cloud_cover": 0.9, "precipitation_type": 1}, now)
+    assert rainy["sky_cloud_cover"] == 0.9
+
+    # no row for this hour: nothing is added
+    assert current_sky_from_forecast(rows, {"cloud_cover": 0.1}, datetime(2026, 12, 2, 18, 5, tzinfo=KST)) == {}

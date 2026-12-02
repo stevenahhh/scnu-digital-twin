@@ -68,6 +68,25 @@ def _sky_to_cloud_cover(sky: str | None, precipitation_type: int | None, fallbac
     return round(max(0.0, min(1.0, max(candidates))), 3)
 
 
+def current_sky_from_forecast(
+    forecast_rows: list[dict[str, Any]],
+    current_weather: dict[str, Any],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """초단기실황에는 하늘상태가 없으므로 지금 시각(KST) 칸의 단기예보 하늘상태를 쓴다. 예보값이므로 sky_source로 밝힌다.
+    운량은 예보 하늘상태와 현재 강수형태로 정한 추정값 중 큰 쪽이다. 그 시각의 예보 행이 없으면 빈 dict."""
+    slot = _ensure_kst(now).strftime("%Y%m%dT%H00")
+    row = next((r for r in forecast_rows if r.get("timestamp") == slot and r.get("sky")), None)
+    if row is None:
+        return {}
+    return {
+        "sky": row["sky"],
+        "sky_cloud_cover": _sky_to_cloud_cover(row["sky"], current_weather.get("precipitation_type"), current_weather.get("cloud_cover")),
+        "sky_forecast_at": slot,
+        "sky_source": "kma_forecast",
+    }
+
+
 def _estimate_timeline_radiation(
     solar_altitude: float,
     cloud_cover: float,
