@@ -60,3 +60,29 @@ def test_current_sky_comes_from_the_forecast_row_of_the_current_hour() -> None:
 
     # no row for this hour: nothing is added
     assert current_sky_from_forecast(rows, {"cloud_cover": 0.1}, datetime(2026, 12, 2, 18, 5, tzinfo=KST)) == {}
+
+
+def test_nowcast_sky_and_precipitation_of_the_current_hour_override_the_forecast_sky() -> None:
+    from datetime import datetime
+
+    from weather.processors.weather_timeline import KST, current_sky_from_nowcast
+
+    nowcast = {"observed_at": "2026-12-02T19:30:00+09:00", "rows": [
+        {"timestamp": "20261202T2000", "sky": "구름많음", "sky_code": 3, "precipitation_type": 0},
+        {"timestamp": "20261202T2100", "sky": "흐림", "sky_code": 4, "precipitation_type": 3},
+    ]}
+    current = {"cloud_cover": 0.1, "precipitation_type": 0}
+
+    now = current_sky_from_nowcast(nowcast, current, datetime(2026, 12, 2, 20, 18, tzinfo=KST))
+    assert now == {"sky": "구름많음", "sky_cloud_cover": 0.55, "sky_forecast_at": "20261202T2000",
+                   "sky_source": "kma_nowcast", "nowcast_precipitation_type": 0}
+
+    # past the issue's first hour the nearest hour is used, here 21:00 with snow
+    later = current_sky_from_nowcast(nowcast, current, datetime(2026, 12, 2, 20, 50, tzinfo=KST))
+    assert later["sky_forecast_at"] == "20261202T2100"
+    assert later["nowcast_precipitation_type"] == 3
+    assert later["sky_cloud_cover"] == 0.85
+
+    # nothing within an hour, or no nowcast at all: nothing is added
+    assert current_sky_from_nowcast(nowcast, current, datetime(2026, 12, 2, 23, 0, tzinfo=KST)) == {}
+    assert current_sky_from_nowcast(None, current) == {}

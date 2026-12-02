@@ -52,8 +52,9 @@ def korean_wall_clock(now: datetime | None = None) -> datetime:
 
 
 def get_latest_base_datetime(now: datetime | None = None) -> tuple[str, str]:
+    """초단기실황은 정시 관측을 10분 뒤부터 준다. 그 전이면 한 시간 앞 정시를 쓴다(없으면 fetch가 한 번 더 앞을 부른다)."""
     now = korean_wall_clock(now)
-    base = now - timedelta(hours=1)
+    base = now - timedelta(minutes=10)
     base = base.replace(minute=0, second=0, microsecond=0)
     return base.strftime("%Y%m%d"), base.strftime("%H00")
 

@@ -87,6 +87,36 @@ def current_sky_from_forecast(
     }
 
 
+def current_sky_from_nowcast(
+    nowcast: dict[str, Any] | None,
+    current_weather: dict[str, Any],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """초단기예보(30분마다 발표) 중 지금 시각에 가장 가까운 칸(앞뒤 1시간 안)의 하늘상태·강수형태.
+    단기예보보다 새로운 예보라 장면의 흐림·비·눈에 먼저 쓴다. 예보값이므로 sky_source로 밝힌다. 칸이 없으면 빈 dict."""
+    if not nowcast:
+        return {}
+    moment = _ensure_kst(now)
+    candidates = []
+    for row in nowcast.get("rows", []):
+        if not row.get("sky"):
+            continue
+        gap = abs((_parse_timestamp_kst(row["timestamp"]) - moment).total_seconds())
+        if gap <= 3600:
+            candidates.append((gap, row))
+    if not candidates:
+        return {}
+    row = min(candidates, key=lambda item: item[0])[1]
+    precipitation_type = row.get("precipitation_type")
+    return {
+        "sky": row["sky"],
+        "sky_cloud_cover": _sky_to_cloud_cover(row["sky"], precipitation_type, current_weather.get("cloud_cover")),
+        "sky_forecast_at": row["timestamp"],
+        "sky_source": "kma_nowcast",
+        "nowcast_precipitation_type": precipitation_type,
+    }
+
+
 def _estimate_timeline_radiation(
     solar_altitude: float,
     cloud_cover: float,

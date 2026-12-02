@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import weather.collectors.air_quality as air_quality
 import weather.collectors.kma_current as kma_current
 import weather.collectors.kma_forecast as kma_forecast
+import weather.collectors.kma_nowcast as kma_nowcast
 from weather.collectors.upstream import UpstreamError
 
 
@@ -36,10 +37,11 @@ def test_kma_current_parses_observed_at_and_retries_no_data(monkeypatch):
     result = kma_current.fetch_kma_current(datetime(2025, 1, 2, 4, 30))
 
     assert len(calls) == 2
-    assert calls[0][2]["base_time"] == "0300"
-    assert calls[1][2]["base_time"] == "0200"
+    # 04:30 asks for the 04:00 observation first (published at 04:10) and falls back an hour on no_data
+    assert calls[0][2]["base_time"] == "0400"
+    assert calls[1][2]["base_time"] == "0300"
     assert calls[0][3]["connect_timeout"] == kma_current.config.WEATHER_UPSTREAM_CONNECT_TIMEOUT_S
-    assert result["observed_at"] == "2025-01-02T02:00:00+09:00"
+    assert result["observed_at"] == "2025-01-02T03:00:00+09:00"
     assert result["temperature"] == 21.5
 
 
@@ -58,7 +60,8 @@ def test_kma_current_treats_an_empty_items_payload_as_no_data(monkeypatch, items
         kma_current.fetch_kma_current(datetime(2025, 1, 2, 4, 30))
 
     assert error.value.kind == "no_data"
-    assert calls == ["0300", "0200"]
+    # base times follow the 10-minute publication rule (see the base-time test): 04:30 -> 0400, then 0300
+    assert calls == ["0400", "0300"]
 
 
 def test_kma_current_accepts_a_single_item_object(monkeypatch):
@@ -189,8 +192,57 @@ def test_base_times_follow_korean_time_on_a_utc_server(monkeypatch):
         assert kma_forecast.get_latest_forecast_base_datetime() == kma_forecast.get_latest_forecast_base_datetime(kst_now.replace(tzinfo=None))
         # an aware time in another zone is read on the Korean clock
         utc_noon = datetime(2025, 1, 2, 3, 30, tzinfo=timezone.utc)
-        assert kma_current.get_latest_base_datetime(utc_noon) == ("20250102", "1100")
+        # The observation of the hour is published 10 minutes after it (checked against the live API on 2026-12-02:
+        # at 20:18 KST base_time 2000 returned resultCode 00), so 12:30 KST asks for 1200, not 1100.
+        assert kma_current.get_latest_base_datetime(utc_noon) == ("20250102", "1200")
         assert kma_forecast.get_latest_forecast_base_datetime(utc_noon) == ("20250102", "1100")
     finally:
         monkeypatch.delenv("TZ")
         time.tzset()
+
+
+@pytest.mark.parametrize("now, expected", [
+    (datetime(2026, 12, 2, 20, 5), ("20261202", "1900")),
+    (datetime(2026, 12, 2, 20, 10), ("20261202", "2000")),
+    (datetime(2026, 12, 2, 0, 9), ("20261201", "2300")),
+])
+def test_current_observation_is_asked_for_ten_minutes_after_the_hour(now, expected):
+    assert kma_current.get_latest_base_datetime(now) == expected
+
+
+@pytest.mark.parametrize("now, expected", [
+    (datetime(2026, 12, 2, 20, 18), ("20261202", "1930")),
+    (datetime(2026, 12, 2, 20, 44), ("20261202", "1930")),
+    (datetime(2026, 12, 2, 20, 45), ("20261202", "2030")),
+    (datetime(2026, 12, 2, 0, 10), ("20261201", "2330")),
+])
+def test_nowcast_base_is_the_latest_half_hour_issue_fifteen_minutes_after_it(now, expected):
+    assert kma_nowcast.get_latest_nowcast_base_datetime(now) == expected
+
+
+def test_nowcast_parses_sky_and_precipitation_per_hour_and_retries_no_data(monkeypatch):
+    calls = []
+
+    def fake_request(source, url, params, **kwargs):
+        calls.append(params["base_time"])
+        if len(calls) == 1:
+            raise UpstreamError(source, "no_data", "not published")
+        return response([
+            {"category": "SKY", "fcstDate": "20261202", "fcstTime": "2000", "fcstValue": "3"},
+            {"category": "PTY", "fcstDate": "20261202", "fcstTime": "2000", "fcstValue": "0"},
+            {"category": "SKY", "fcstDate": "20261202", "fcstTime": "2100", "fcstValue": "4"},
+            {"category": "PTY", "fcstDate": "20261202", "fcstTime": "2100", "fcstValue": "1"},
+            {"category": "T1H", "fcstDate": "20261202", "fcstTime": "2100", "fcstValue": "15"},
+        ])
+
+    monkeypatch.setattr(kma_nowcast.config, "KMA_SERVICE_KEY", "test-key")
+    monkeypatch.setattr(kma_nowcast, "request_json", fake_request)
+
+    result = kma_nowcast.fetch_kma_nowcast(datetime(2026, 12, 2, 20, 50))
+
+    assert calls == ["2030", "1930"]
+    assert result["observed_at"] == "2026-12-02T19:30:00+09:00"
+    assert result["rows"] == [
+        {"timestamp": "20261202T2000", "sky": "구름많음", "sky_code": 3, "precipitation_type": 0},
+        {"timestamp": "20261202T2100", "sky": "흐림", "sky_code": 4, "precipitation_type": 1},
+    ]
