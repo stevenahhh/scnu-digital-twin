@@ -58,7 +58,7 @@ build outputs when mapping product code.
 | Building-to-building route | `backend/simulation/guide_network.py`, `frontend/src/navigation/` | `GET /api/simulation/route`; HUD `길찾기` card, route drawn in the scene; estimated |
 | Lane and sidewalk keeping | `backend/simulation/surface_keeper.py` | Clamps agents to road/walkable polygons per travel direction |
 | Road and building restrictions | `backend/simulation/restriction_manager.py`, `frontend/src/restrictions/` | `RD_*` closures reroute agents, `BLD_*` alerts; kept in memory |
-| Guestbook and operator console | `weather/api/guestbook.py`, `frontend/src/operator/`, `frontend/src/guestbook/`, `frontend/src/live/` | Operator Mac drives every open screen over SSE; `student_id` UNIQUE in SQLite; entrance scene uses Kenney CC0 characters in `frontend/public/characters/` |
+| Guestbook and operator console | `weather/api/guestbook.py`, `frontend/src/operator/` (dashboard: `operator.html` -> `src/operator/app/`), `frontend/src/guestbook/`, `frontend/src/live/` | Operator Mac drives every open screen over SSE; `student_id` UNIQUE in SQLite; entrance scene uses Kenney CC0 characters in `frontend/public/characters/` |
 | Safety-report PoC | `TrafficSafety/` | Separate OCR/NLP/Streamlit PoC |
 
 ## CODE MAP
@@ -149,6 +149,7 @@ Services, one terminal each:
 TIMELY_API_KEY=... .venv/bin/python -m uvicorn harness.main:app --app-dir backend --host 127.0.0.1 --port 8004
 bun run --cwd frontend dev:main
 bun run --cwd frontend dev:vworld
+bun run --cwd frontend dev:operator   # operator dashboard, Mac with the operator key only
 ```
 ```powershell
 .venv\Scripts\python.exe -m uvicorn api.app:app --app-dir weather --host 127.0.0.1 --port 8000
@@ -216,9 +217,16 @@ Guestbook and operator channel (`weather/api/guestbook.py`, weather process):
   there submits to the public `POST /guestbook/visitors` with the form's
   `request_id`, which the first accepted visitor uses up.
 - `GUESTBOOK_DB` (default `weather/data/guestbook.sqlite3`, git-ignored).
-- The console appears only in a dev server started with
-  `frontend/.env.development.local` (git-ignored) holding `VITE_OPERATOR_KEY`
-  and `VITE_OPERATOR_API_URL`; tests and `vite build` never read that file.
+- The console is its own page, the operator dashboard (`frontend/operator.html`,
+  `frontend/src/operator/app/`; no three.js, no campus model): start it with
+  `bun run --cwd frontend dev:operator` (port 5174, opens `/operator.html`). It
+  replaces the old in-scene console and sends guestbook, ping and
+  `POST /live/command` requests (assistant, camera preset, panel tab, building,
+  D4 rooftop, screen reset) to every open public screen.
+- It works only in a dev server started with `frontend/.env.development.local`
+  (git-ignored) holding `VITE_OPERATOR_KEY` and `VITE_OPERATOR_API_URL`; without
+  them the page says so and sends nothing. Tests and `vite build` never read that
+  file, and no build input lists `operator.html`.
 
 Harness (`backend/harness/config.py`, environment only; full list there):
 

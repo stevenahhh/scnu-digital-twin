@@ -227,3 +227,23 @@ def test_the_event_stream_registers_a_viewer_and_sends_hello() -> None:
     first, second = asyncio.run(scenario())
     assert first.startswith("event: hello\n")
     assert second.startswith("event: ping\n") and '"ping_id": "p1"' in second
+
+
+def test_remote_commands_need_the_operator_key_and_a_known_kind(api) -> None:
+    assert api.post("/live/command", json={"kind": "assistant.open"}).status_code == 401
+    assert api.post("/live/command", json={"kind": "assistant.open"}, headers={"X-Operator-Key": "wrong"}).status_code == 401
+    assert api.post("/live/command", json={"kind": "shell.exec", "args": {}}, headers=OPERATOR).status_code == 422
+    big = {"text": "가" * 3000}
+    assert api.post("/live/command", json={"kind": "assistant.ask", "args": big}, headers=OPERATOR).status_code == 422
+
+
+def test_a_remote_command_reaches_every_screen_once(api) -> None:
+    first, second = guestbook.BROKER.subscribe("viewer-a"), guestbook.BROKER.subscribe("viewer-b")
+    sent = api.post("/live/command", json={"kind": "assistant.ask", "args": {"text": "지금 캠퍼스 날씨"}}, headers=OPERATOR)
+    assert sent.status_code == 200
+    body = sent.json()
+    assert body["viewers"] == 2 and body["command_id"]
+    for queue in (first, second):
+        event = queue.get_nowait()
+        assert event == {"type": "ui.command", "data": {"command_id": body["command_id"], "kind": "assistant.ask", "args": {"text": "지금 캠퍼스 날씨"}}}
+        assert queue.empty()

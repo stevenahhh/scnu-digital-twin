@@ -29,7 +29,7 @@ import { useThemeMode } from "./hooks/useThemeMode.mjs";
 import { useMainBuildingFlow } from "./hooks/useMainBuildingFlow.mjs";
 import { useDashboardUrlState } from "./hooks/useDashboardUrlState.mjs";
 import { DashboardShell, shellInsetRight, useSettledOpen } from "./panel/DashboardShell";
-import { DEFAULT_TAB } from "./panel/DashboardPanel";
+import { DASHBOARD_TABS, DEFAULT_TAB } from "./panel/DashboardPanel";
 import { usePanelState } from "./panel/usePanelState.mjs";
 import { useDashboardNavigation } from "./panel/useDashboardNavigation.mjs";
 import { CampusEnergyOverview } from "./panel/CampusEnergyOverview";
@@ -43,8 +43,6 @@ import { useCampusRestrictions } from "./restrictions/useCampusRestrictions.mjs"
 import { useFeedStatus } from "./hooks/useFeedStatus.mjs";
 import { summarizeWeather } from "./panel/weatherSummary.mjs";
 import { sessionStore } from "./auth/session.mjs";
-import { OperatorConsole } from "./operator/OperatorConsole.jsx";
-import { operatorEnabled } from "./operator/operatorClient.mjs";
 import { accountLabel, useSession } from "./auth/useSession.mjs";
 import { ModelEditorPanel } from "./editor/ModelEditorPanel";
 import { modelEditStore } from "./editor/modelEditsApi.mjs";
@@ -54,6 +52,7 @@ import { AssistantDock } from "./assistant/AssistantDock.jsx";
 import { useRoadControlCamera } from "./camera/useRoadControlCamera.mjs";
 import { RoadControlHint } from "./restrictions/RoadControlHint.jsx";
 import { useRestrictionPreviewSync } from "./restrictions/useRestrictionPreview.mjs";
+import { useScreenCommands } from "./live/screenCommands.mjs";
 
 const ROOT_CLASS = "dashboard-root relative h-dvh w-screen overflow-clip bg-canvas text-ink";
 const D4_PRESET = CAMERA_PRESETS.find((preset) => preset.id === D4_PRESET_ID);
@@ -166,6 +165,12 @@ function Dashboard() {
     if (viewportMode === "phone" && (entry.elementId === "BLD_C1" || entry.displayName?.endsWith(" · 공사 중"))) panelState.setDetent("peek");
     camera.flyToBuilding(entry.elementId);
   };
+  // 조작 대시보드의 원격 명령: 검색으로 고르기, 에너지 탭의 `배치 편집`과 같은 길로 화면을 움직인다.
+  useScreenCommands({
+    tabs: DASHBOARD_TABS.map((tab) => tab.value), isCampus, camera, flow, panelState, setActiveTab,
+    pickBuilding: handleSearchPick, openRoofEditor: openRecommendation,
+    closeOverlays: () => { comparison.setOpen(false); presentation.exit(); },
+  });
   // 인스펙터 제목: 고른 건물의 레지스트리 이름, 없으면 클릭한 메시의 이름.
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = comparison.open ? (
@@ -185,14 +190,10 @@ function Dashboard() {
     />
   ) : null;
 
-  // 조작 대시보드는 조작 키와 서버 주소가 들어 있는 빌드(Mac의 frontend/.env.development.local: 개발 서버만 읽고 테스트·배포 빌드에는 들어가지 않는다)에서만 더보기 옆에 그린다.
   const moreMenu = (
-    <>
-      {operatorEnabled && viewportMode !== "phone" && <OperatorConsole />}
-      <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} quality={qualitySetting}
-        themeMode={themeMode} onThemeChange={setThemeMode}
-        accountLabel={session && accountLabel(session.account)} onLogout={session && sessionStore.logout} />
-    </>
+    <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} quality={qualitySetting}
+      themeMode={themeMode} onThemeChange={setThemeMode}
+      accountLabel={session && accountLabel(session.account)} onLogout={session && sessionStore.logout} />
   );
 
   // 루트는 overflow: clip으로 자른다. hidden은 스크롤 컨테이너라서 Tab 포커스가 화면 밖 요소로 가면 대시보드가 밀려 남는다.

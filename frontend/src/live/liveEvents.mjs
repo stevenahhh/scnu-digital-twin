@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { WEATHER_API_URL } from "../simulation/utils/apiConfig.js";
 import { visitorFormStore } from "../guestbook/visitorFormStore.mjs";
+import { operatorEnabled } from "../operator/operatorClient.mjs";
+import { remoteCommands } from "./remoteCommands.mjs";
+
+// 조작 키가 든 빌드(Mac)는 명령을 보내는 쪽이라 자기 화면에서 원격 명령을 실행하지 않는다.
+const runCommand = (command) => { if (!operatorEnabled) remoteCommands.run(command); };
 
 // 공인 화면이 조작 대시보드의 명령을 받는 통로(서버: weather/api/guestbook.py의 /live/events, SSE).
 // ping에는 /live/ack로 답해 조작 쪽이 연결을 확인하게 하고, guestbook.enter는 event_id마다 한 번만 넘긴다.
@@ -13,7 +18,7 @@ export function createClientId(random = globalThis.crypto) {
 
 export function createLiveConnection({
   apiBase = WEATHER_API_URL, clientId = createClientId(), EventSourceImpl = globalThis.EventSource,
-  fetchImpl = (...args) => globalThis.fetch(...args), onEnter = () => {}, onForm = (event) => visitorFormStore.apply(event), onState = () => {},
+  fetchImpl = (...args) => globalThis.fetch(...args), onEnter = () => {}, onForm = (event) => visitorFormStore.apply(event), onCommand = runCommand, onState = () => {},
 } = {}) {
   if (typeof EventSourceImpl !== "function") return { close() {} };
   const played = new Set();
@@ -50,6 +55,13 @@ export function createLiveConnection({
   source.addEventListener("guestbook.form.close", (event) => {
     const data = parse(event);
     if (data?.request_id) onForm({ type: "close", request_id: data.request_id, reason: data.reason });
+  });
+  const ranCommands = new Set();
+  source.addEventListener("ui.command", (event) => {
+    const data = parse(event);
+    if (!data?.command_id || !data.kind || ranCommands.has(data.command_id)) return;
+    ranCommands.add(data.command_id);
+    onCommand({ command_id: data.command_id, kind: data.kind, args: data.args ?? {} });
   });
   return {
     close() {
