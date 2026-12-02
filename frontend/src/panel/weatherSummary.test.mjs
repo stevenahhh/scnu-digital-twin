@@ -38,3 +38,9 @@ test("a failed feed keeps its message, its last good time and no weather values"
   assert.equal(stale.lastGoodLabel, "마지막 정상 수신 09:05");
   assert.deepEqual(stale.alerts.map((alert) => alert.id), ["high_temp"]);
 });
+
+test("a forecast sky on the current weather is shown and named as a forecast", () => {
+  const data = { base_weather: { temperature: 12, sky: "구름많음", sky_source: "kma_forecast" }, summary: { sky_status: "맑음" } };
+  const summary = summarizeWeather({ feed: feed({ data, state: "live" }), mode: "live", simTemp: 20 });
+  assert.equal(summary.skyStatus, "구름많음 · 단기예보");
+});

@@ -128,3 +128,10 @@ test("sleet reads as 진눈깨비 and a manual sky choice is labelled as a simul
   assert.equal(manual.estimated, false);
   assert.equal(manual.text, "하늘 연출 비 · 시뮬레이션 설정");
 });
+
+test("the scene uses the forecast sky cover when the project feed carries it", () => {
+  const observation = sceneWeatherFromProject({ base_weather: { cloud_cover: 0.1, sky_cloud_cover: 0.55, precipitation_type: 0 } });
+  assert.equal(observation.cloudCover, 0.55);
+  assert.equal(observation.source, "project-sky");
+  assert.equal(describeSceneWeather(observation).text, "하늘 연출 구름 많음 · 운량 55% · 추정(기상청 단기예보 하늘상태)");
+});

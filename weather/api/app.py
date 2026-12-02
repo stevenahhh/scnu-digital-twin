@@ -58,7 +58,7 @@ from weather.domain.zones import ZONES
 from weather.processors.element_environment import build_element_environment_timeline, summarize_element_environment
 from weather.processors.pipeline import aggregate_by_zone, run_pipeline_all, run_pipeline_for_element
 from weather.processors.popup_formatter import format_popup_response
-from weather.processors.weather_timeline import build_weather_timeline
+from weather.processors.weather_timeline import build_weather_timeline, current_sky_from_forecast
 
 
 # =========================================================
@@ -639,6 +639,7 @@ def get_environment_full():
         forecast_rows, forecast_freshness = upstreams["forecast"]
         air_quality, air_freshness = upstreams["air"]
         result = _build_zone_environment(current_weather, air_quality)
+        result["base_weather"].update(current_sky_from_forecast(forecast_rows, current_weather))
         forecast = forecast_rows[:12]
         weather_timeline = build_weather_timeline(forecast, current_weather)
         features = _load_element_features()
