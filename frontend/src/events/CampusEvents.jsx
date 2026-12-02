@@ -26,6 +26,8 @@ for (let i = 0; i < 10; i++) {
 }
 star.closePath();
 const geometryArgs = [star, { depth: 0.56, bevelEnabled: true, bevelSegments: 5, bevelThickness: 0.16, bevelSize: 0.13 }];
+const STAR_RADIUS_PX = 13;
+const LABEL_GAP_PX = 38;
 
 function EventMarker({ venue, position, events, active, onFocus, onClose }) {
   const group = useRef(null);
@@ -51,10 +53,16 @@ function EventMarker({ venue, position, events, active, onFocus, onClose }) {
     if (!group.current || !mesh.current) return;
     group.current.getWorldPosition(world);
     const distance = camera.position.distanceTo(world);
-    const scale = distance * Math.tan(camera.fov * Math.PI / 360) * 27 / size.height;
-    mesh.current.scale.setScalar(scale);
-    floating.current.position.y = active || motion.matches ? 0 : Math.sin(clock.elapsedTime * Math.PI / 2) * scale * 0.28;
-    world.project(camera);
+    // Use view depth rather than radial distance: off-axis venues share the same pixel scale.
+    world.applyMatrix4(camera.matrixWorldInverse);
+    const unitsPerPixel = 2 * (camera.isPerspectiveCamera ? Math.max(0, -world.z) : 1)
+      / (size.height * camera.projectionMatrix.elements[5]);
+    const bobPx = active || motion.matches ? 0 : 1.5 * Math.sin(clock.elapsedTime * Math.PI / 2);
+    floating.current.position.set(0, (LABEL_GAP_PX + bobPx) * unitsPerPixel, 0).applyQuaternion(camera.quaternion);
+    mesh.current.quaternion.copy(camera.quaternion);
+    mesh.current.rotateY(0.12);
+    mesh.current.scale.setScalar(STAR_RADIUS_PX * unitsPerPixel);
+    world.applyMatrix4(camera.projectionMatrix);
     visible.current = Math.abs(world.x) < 1.05 && Math.abs(world.y) < 1.05 && Math.abs(world.z) <= 1;
     const near = active && distance < 148;
     const goal = near ? 1 : 0;
@@ -70,7 +78,7 @@ function EventMarker({ venue, position, events, active, onFocus, onClose }) {
   const close = () => { onClose(); button.current?.focus(); };
   return <group ref={group} position={position}>
     <group ref={floating}>
-    <mesh ref={mesh} rotation={[0, 0.12, 0]}>
+    <mesh ref={mesh}>
       <extrudeGeometry args={geometryArgs} /><meshStandardMaterial color="#ffd24a" roughness={0.48} metalness={0.12} />
     </mesh>
     <Html center zIndexRange={[13, 11]}>
@@ -107,12 +115,12 @@ export function CampusEvents({ scene, anchors, date, flyToFocus }) {
     scene.updateWorldMatrix(true, true);
     return venues.map(venue => {
       const anchor = anchors.get("BLD_" + venue.id);
-      if (anchor) return [anchor.position[0], anchor.position[1] + (venue.id === "D4" ? 24 : 5), anchor.position[2]];
+      if (anchor) return anchor.position;
       const node = scene.getObjectByName(venue.node);
       if (!node) return null;
       const bounds = new Box3().setFromObject(node).applyMatrix4(scene.matrixWorld.clone().invert());
       const point = bounds.getCenter(new Vector3());
-      return [point.x, bounds.max.y + (venue.id === "D4" ? 30 : 11), point.z];
+      return [point.x, bounds.max.y + 6, point.z];
     });
   }, [scene, anchors]);
   const day = calendar.format(date ?? new Date());
