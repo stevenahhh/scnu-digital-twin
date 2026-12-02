@@ -2,11 +2,11 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { Sky } from "@react-three/drei";
 import * as THREE from "three";
-import { CAMPUS_FOG_DENSITY, NIGHT_SKY_SRGB, getFogColor, getSkyNightMix } from "./atmosphere.mjs";
+import { CAMPUS_FOG_DENSITY, NIGHT_SKY_SRGB, getFogColor, getOvercastSkySrgb, getSkyNightMix } from "./atmosphere.mjs";
 import { SHADOW_CAMERA_BOUNDS, getShadowLightPosition } from "./shadowFrustum.mjs";
 import { capShadowMapSizes } from "./shadowCascades.mjs";
 import { SunCascades } from "./SunCascades";
-import { applySkyNightFade } from "./skyNightFade.mjs";
+import { applySkyNightFade, applySkyOvercast } from "./skyNightFade.mjs";
 import { SkyEnvironment } from "./SkyEnvironment";
 import { SCENE_MINUTE_KEY, SUN_ALTITUDE_KEY, getDaylightWeight, getSkySunAltitude } from "./season.mjs";
 import { nightAmbientAt } from "./nightCurve.mjs";
@@ -44,7 +44,8 @@ const isMobileDevice = () =>
 
 // shadowMapSizes is the render-quality tier's request (QUALITY_RENDERER): one size is the single static campus-wide map,
 // two or more are sun cascades (SunCascades), finest first. The device limit and the mobile cap still apply.
-export function CampusLighting({ sunVector, sunAltitude, sceneMinute, shadowMapSizes: requestedShadowMapSizes = [1024], controlsRef }) {
+// overcast (0..1, weatherEffects.mapWeatherEffects) greys the sky dome and the fog toward the overcast sky of the hour.
+export function CampusLighting({ sunVector, sunAltitude, sceneMinute, shadowMapSizes: requestedShadowMapSizes = [1024], controlsRef, overcast = 0 }) {
   const gl = useThree((state) => state.gl);
   const maxTextureSize = gl.capabilities.maxTextureSize;
   const scene = useThree((state) => state.scene);
@@ -57,6 +58,14 @@ export function CampusLighting({ sunVector, sunAltitude, sceneMinute, shadowMapS
     applySkyNightFade(skyRef.current.material, NIGHT_SKY_SRGB).skyNightMix.value = skyNightMix;
     invalidate();
   }, [invalidate, skyNightMix]);
+  // Overcast is mixed in before the night fade, so the night colour still wins after dark.
+  const overcastSky = getOvercastSkySrgb(sunAltitude).join(",");
+  useLayoutEffect(() => {
+    const uniforms = applySkyOvercast(skyRef.current.material);
+    uniforms.skyOvercastColor.value.setRGB(...overcastSky.split(",").map(Number));
+    uniforms.skyOvercastMix.value = overcast * 0.9;
+    invalidate();
+  }, [invalidate, overcast, overcastSky]);
   // CityModel reads the same altitude for its window-glow and night-tint ramps.
   useLayoutEffect(() => {
     scene.userData[SUN_ALTITUDE_KEY] = sunAltitude;
@@ -95,7 +104,7 @@ export function CampusLighting({ sunVector, sunAltitude, sceneMinute, shadowMapS
 
   return (
     <>
-      <fogExp2 attach="fog" args={[getFogColor(sunAltitude), CAMPUS_FOG_DENSITY]} />
+      <fogExp2 attach="fog" args={[getFogColor(sunAltitude, overcast), CAMPUS_FOG_DENSITY]} />
       <ambientLight intensity={nightAmbient + (DAY_AMBIENT - nightAmbient) * daylight} />
       <hemisphereLight args={[NIGHT_FILL_SKY, NIGHT_FILL_GROUND, NIGHT_FILL_INTENSITY * nightFill * (1 - daylight)]} />
       {cascaded ? (

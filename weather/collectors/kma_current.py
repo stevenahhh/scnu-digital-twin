@@ -43,9 +43,16 @@ def _observation_items(data: dict) -> list:
 # 보조: 기준시각 계산
 # =========================================================
 
-def get_latest_base_datetime(now: datetime | None = None) -> tuple[str, str]:
+def korean_wall_clock(now: datetime | None = None) -> datetime:
+    """기상청 기준시각은 한국 시간이다. 서버 시간대와 관계없이 KST 벽시계 시각(naive)을 돌려준다.
+    시간대가 없는 값은 이미 KST로 본다."""
     if now is None:
-        now = datetime.now()
+        now = datetime.now(KST)
+    return now.astimezone(KST).replace(tzinfo=None) if now.tzinfo else now
+
+
+def get_latest_base_datetime(now: datetime | None = None) -> tuple[str, str]:
+    now = korean_wall_clock(now)
     base = now - timedelta(hours=1)
     base = base.replace(minute=0, second=0, microsecond=0)
     return base.strftime("%Y%m%d"), base.strftime("%H00")
@@ -133,7 +140,7 @@ def estimate_solar_radiation(solar_alt_deg: float, cloud_cover: float) -> float:
 
 def fetch_kma_current(now: datetime | None = None) -> dict:
     if now is None:
-        now = datetime.now()
+        now = datetime.now(KST)
 
     base_date, base_time = get_latest_base_datetime(now)
 

@@ -26,7 +26,8 @@ test("the Open-Meteo request is keyless and asks for the fields the sky needs", 
 
 test("the project feed is used when base_weather carries the PTY-derived cloud cover", () => {
   const observation = sceneWeatherFromProject({ base_weather: { temperature: 20, cloud_cover: 0.9, precipitation_type: 1 } });
-  assert.deepEqual(observation, { source: "project", cloudCover: 0.9, precipitation: 1.5, snow: false, visibility: null, isDay: null });
+  assert.deepEqual(observation, { source: "project", cloudCover: 0.9, precipitation: 1.5, snow: false, kind: "rain", visibility: null, isDay: null });
+  assert.equal(sceneWeatherFromProject({ base_weather: { cloud_cover: 0.9, precipitation_type: 2 } }).kind, "sleet");
   assert.equal(sceneWeatherFromProject({ base_weather: { cloud_cover: 0.2, precipitation_type: 3 } }).snow, true);
   assert.equal(sceneWeatherFromProject({ base_weather: { temperature: 20 } }), null);
   assert.equal(sceneWeatherFromProject({ base_weather: null }), null);
@@ -39,9 +40,11 @@ test("Open-Meteo current conditions parse into the same observation shape", () =
     cloudCover: 0.75,
     precipitation: 0,
     snow: false,
+    kind: null,
     visibility: 24140,
     isDay: true,
   });
+  assert.equal(parseOpenMeteoCurrent({ current: { cloud_cover: 100, precipitation: 1.2, weather_code: 63 } }).kind, "rain");
   assert.equal(parseOpenMeteoCurrent({ current: { cloud_cover: 100, weather_code: 73 } }).snow, true);
   assert.equal(parseOpenMeteoCurrent({ base_weather: null }), null);
   assert.equal(parseOpenMeteoCurrent(null), null);
@@ -117,4 +120,18 @@ test("fetchOpenMeteo aborts the request when the caller's signal aborts", async 
   controller.abort();
   assert.equal(await result, null);
   assert.equal(seenSignal.aborted, true);
+});
+
+test("sleet reads as 진눈깨비 and a manual sky choice is labelled as a simulation setting, not an estimate", () => {
+  assert.equal(describeSceneWeather({ source: "project", cloudCover: 1, precipitation: 1.5, snow: false, kind: "sleet" }).sky, "진눈깨비");
+  const manual = describeSceneWeather({ source: "override", cloudCover: 1, precipitation: 2, snow: false, kind: "rain" });
+  assert.equal(manual.estimated, false);
+  assert.equal(manual.text, "하늘 연출 비 · 시뮬레이션 설정");
+});
+
+test("the scene uses the forecast sky cover when the project feed carries it", () => {
+  const observation = sceneWeatherFromProject({ base_weather: { cloud_cover: 0.1, sky_cloud_cover: 0.55, precipitation_type: 0 } });
+  assert.equal(observation.cloudCover, 0.55);
+  assert.equal(observation.source, "project-sky");
+  assert.equal(describeSceneWeather(observation).text, "하늘 연출 구름 많음 · 운량 55% · 추정(기상청 단기예보 하늘상태)");
 });

@@ -5,6 +5,18 @@ from weather.collectors.upstream import UpstreamError
 from weather.collectors.cache import TTLCache
 
 
+def test_zone_environment_keeps_the_kma_observation_time_next_to_the_airkorea_time() -> None:
+    weather = {"timestamp": "20261202T1500", "observed_at": "2026-12-02T15:00:00+09:00", "temperature": 18.0,
+               "humidity": 70.0, "wind_speed": 1.5}
+    air_quality = {"pm10": 33.0, "observed_at": "2026-12-02T16:00:00+09:00", "air_quality_source": "airkorea"}
+
+    base = weather_app._build_zone_environment(weather, air_quality)["base_weather"]
+
+    assert base["observed_at"] == "2026-12-02T15:00:00+09:00"
+    assert base["air_quality_observed_at"] == "2026-12-02T16:00:00+09:00"
+    assert base["pm10"] == 33.0
+
+
 def test_zone_environment_keeps_weather_when_air_quality_is_unavailable(monkeypatch) -> None:
     weather = {
         "timestamp": "20260820T1200",
@@ -27,3 +39,24 @@ def test_zone_environment_keeps_weather_when_air_quality_is_unavailable(monkeypa
     assert result["base_weather"]["air_quality_source"] == "unavailable"
     assert result["base_weather"]["pm10"] is None
     assert result["summary"]["air_quality_status"] == "정보 없음"
+
+
+def test_current_sky_comes_from_the_forecast_row_of_the_current_hour() -> None:
+    from datetime import datetime
+    from weather.processors.weather_timeline import KST, current_sky_from_forecast
+
+    rows = [
+        {"timestamp": "20261202T1500", "sky": "구름많음", "precipitation_type": 0},
+        {"timestamp": "20261202T1600", "sky": "흐림", "precipitation_type": 0},
+    ]
+    now = datetime(2026, 12, 2, 15, 54, tzinfo=KST)
+
+    sky = current_sky_from_forecast(rows, {"cloud_cover": 0.1, "precipitation_type": 0}, now)
+    assert sky == {"sky": "구름많음", "sky_cloud_cover": 0.55, "sky_forecast_at": "20261202T1500", "sky_source": "kma_forecast"}
+
+    # current rain outweighs a clearer forecast sky
+    rainy = current_sky_from_forecast(rows, {"cloud_cover": 0.9, "precipitation_type": 1}, now)
+    assert rainy["sky_cloud_cover"] == 0.9
+
+    # no row for this hour: nothing is added
+    assert current_sky_from_forecast(rows, {"cloud_cover": 0.1}, datetime(2026, 12, 2, 18, 5, tzinfo=KST)) == {}

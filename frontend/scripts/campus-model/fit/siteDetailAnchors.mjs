@@ -10,6 +10,7 @@ import { firstBuildingHit } from "./vrSceneBuildings.mjs";
 import { wallHit } from "./vrWallHit.mjs";
 import { loadTmFootprints } from "../lib/footprints.mjs";
 import { wallsOf } from "../lib/anchors.mjs";
+import { kerbsidePlacement, roadKerbs } from "../lib/kerbside.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readJson = name => JSON.parse(readFileSync(join(root, name), "utf8"));
@@ -63,6 +64,21 @@ const features = survey.features.map(f => ({
     reason: "B3 bed reading spans BLD_B4/W12, BLD_B5_Greenhouse/W03 and BLD_B3/W05; col 1450 gives s=-8.922697 m on B4/W12 (L=18.643487 m). Retain parcel-local T4 estimate; station/footprint discrepancy unresolved, no clamping.",
   } : {}),
 }));
+// Boards on posts along a footway (LineString signboards, the campus banner boards among them) stand between the
+// footway and the carriageway. The VR estimate left some inside a road parcel; those are stood 0.3 m behind the
+// nearest kerb, parallel to it. A board deeper than 5 m inside a road parcel is listed, not moved.
+const kerbs = roadKerbs(parcelList);
+const kerbside = [];
+for (const feature of features) {
+  if (feature.kind !== "signboard" || feature.geometry.type !== "LineString") continue;
+  const placed = kerbsidePlacement(feature.geometry, kerbs, { setbackM: 0.3, maxShiftM: 5 });
+  if (placed.status === "clear") continue;
+  kerbside.push({ id: feature.id, status: placed.status, depthM: placed.depthM, ...(placed.shiftM === undefined ? {} : { shiftM: placed.shiftM }) });
+  if (placed.status !== "moved") continue;
+  feature.geometry = placed.geometry;
+  feature.kerbside = true;
+  feature.reason = `VR estimate stood ${placed.depthM.toFixed(2)} m inside a road parcel; moved ${placed.shiftM.toFixed(2)} m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).`;
+}
 const result = seedSiteDetails(features, context, wallRecords, snapshots);
 const targetIds = new Set(features.filter(isWallSiteDetail).map(f => f.id));
 const outsideScope = features.filter(f => f.photo_support === "none" && !targetIds.has(f.id)).map(f => ({
@@ -73,11 +89,11 @@ const outsideScope = features.filter(f => f.photo_support === "none" && !targetI
 const usedBuildings = new Set(result.records.map(r => r.anchor.building).filter(Boolean));
 const output = { frameVersion: 2, inputs,
   footprints: Object.fromEntries(Object.entries(footprints).filter(([id]) => usedBuildings.has(id))),
-  ...result, readingAudit, outsideScope };
+  ...result, readingAudit, kerbside, outsideScope };
 const bytes = `${JSON.stringify(output, null, 2)}\n`;
 const destination = join(root, "data/photo/site-detail-anchors.json");
 if (process.argv.includes("--write")) writeFileSync(destination, bytes);
 if (process.argv.includes("--check") && readFileSync(destination, "utf8") !== bytes) throw new Error("stale site-detail anchors; rerun seed");
 console.log(JSON.stringify({ total: targetIds.size, anchored: result.records.length,
   wall: result.records.filter(r => r.anchor.wall).length, parcel: result.records.filter(r => r.anchor.parcel).length,
-  unresolved: result.unresolved, outsideScope: outsideScope.length }, null, 2));
+  unresolved: result.unresolved, kerbside, outsideScope: outsideScope.length }, null, 2));

@@ -17,6 +17,7 @@ export function createFlyTo({
   requestFrame = (callback) => requestAnimationFrame(callback),
   cancelFrame = (frame) => cancelAnimationFrame(frame),
   durationMs = FLY_DURATION_MS,
+  maxFrameStepMs = Infinity,
 } = {}) {
   let flight = null;
   let frame = null;
@@ -34,7 +35,10 @@ export function createFlyTo({
   const tick = () => {
     frame = null;
     if (!flight) return;
-    const t = (now() - flight.startedAt) / flight.durationMs;
+    const time = now();
+    flight.elapsed += Math.min(time - flight.lastFrame, maxFrameStepMs);
+    flight.lastFrame = time;
+    const t = flight.elapsed / flight.durationMs;
     if (t >= 1) {
       const finished = flight;
       flight = null;
@@ -42,19 +46,19 @@ export function createFlyTo({
       finished.onFinish?.();
       return;
     }
-    flight.apply(orbitLerpView(flight.from, flight.to, easeInOutCubic(t)));
+    flight.apply(orbitLerpView(flight.from, flight.to, flight.ease(t)));
     frame = requestFrame(tick);
   };
 
   return {
-    start({ from, to, apply, reducedMotion = false, onFinish, onCancel, durationMs: flightMs = durationMs }) {
+    start({ from, to, apply, reducedMotion = false, onFinish, onCancel, durationMs: flightMs = durationMs, ease = easeInOutCubic }) {
       cancelFlight();
       if (reducedMotion) {
         apply(to);
         onFinish?.();
         return;
       }
-      flight = { from, to, apply, onFinish, onCancel, startedAt: now(), durationMs: flightMs };
+      flight = { from, to, apply, onFinish, onCancel, ease, elapsed: 0, lastFrame: now(), durationMs: flightMs };
       frame = requestFrame(tick);
     },
     cancel: cancelFlight,
@@ -100,7 +104,9 @@ export function createSceneLookups(scene) {
 // - prefers-reduced-motion: reduce 이면 바로 점프한다.
 // getScene()이 장면을 주면 BLD_* 경계 상자와 지형 높이로 시점을 풀고, 없으면 고정 좌표를 쓴다.
 export function useFlyTo({ controlsRef, getScene }) {
-  const [engine] = useState(() => createFlyTo());
+  // A busy frame (for example opening the inspector) should extend the flight
+  // instead of skipping the intervening part of the approach.
+  const [engine] = useState(() => createFlyTo({ maxFrameStepMs: 40 }));
   const [isFlying, setIsFlying] = useState(false);
   const listenerRef = useRef(null);
 
@@ -149,11 +155,14 @@ export function useFlyTo({ controlsRef, getScene }) {
       controls.update();
     };
     setIsFlying(true);
+    const buildingFocus = preset.buildingFocus || preset.id?.startsWith("building:");
+    const duration = flightDuration(from, to);
     engine.start({
       from,
       to,
       apply,
-      durationMs: flightDuration(from, to),
+      durationMs: buildingFocus ? 700 + duration : duration,
+      ease: buildingFocus ? t => (1 - Math.cos(Math.PI * t)) / 2 : easeInOutCubic,
       reducedMotion: prefersReducedMotion(),
       onFinish: () => {
         setIsFlying(false);

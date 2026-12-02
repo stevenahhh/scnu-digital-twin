@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -172,3 +172,25 @@ def test_upstream_classifies_xml_auth(monkeypatch):
     with pytest.raises(UpstreamError) as caught:
         kma_current.fetch_kma_current(datetime(2025, 1, 2, 4, 30))
     assert caught.value.kind == "auth"
+
+
+def _process_in_utc(monkeypatch):
+    import time
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+
+
+def test_base_times_follow_korean_time_on_a_utc_server(monkeypatch):
+    import time
+    _process_in_utc(monkeypatch)
+    try:
+        kst_now = datetime.now(kma_current.KST)
+        assert kma_current.get_latest_base_datetime() == kma_current.get_latest_base_datetime(kst_now.replace(tzinfo=None))
+        assert kma_forecast.get_latest_forecast_base_datetime() == kma_forecast.get_latest_forecast_base_datetime(kst_now.replace(tzinfo=None))
+        # an aware time in another zone is read on the Korean clock
+        utc_noon = datetime(2025, 1, 2, 3, 30, tzinfo=timezone.utc)
+        assert kma_current.get_latest_base_datetime(utc_noon) == ("20250102", "1100")
+        assert kma_forecast.get_latest_forecast_base_datetime(utc_noon) == ("20250102", "1100")
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()

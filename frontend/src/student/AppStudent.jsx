@@ -77,7 +77,7 @@ export default function AppStudent() {
   const session = useSession();
   const weatherFeed = useWeatherFeed();
   const trafficFeed = useTrafficFeed();
-  const clock = useSunClock();
+  const clock = useSunClock({ initialMode: "live" });
   const selection = useSelectionState();
   const feeds = useFeedStatus({ weather: weatherFeed, traffic: trafficFeed, plans: NO_PLANS });
   const restrictions = useCampusRestrictions();
@@ -134,7 +134,7 @@ export default function AppStudent() {
 
   const handleSearchPick = (entry) => {
     flow.selectFromSearch(entry);
-    if (viewportMode === "phone" && entry.displayName?.endsWith(" · 공사 중")) panelState.setDetent("peek");
+    if (viewportMode === "phone" && (entry.elementId === "BLD_C1" || entry.displayName?.endsWith(" · 공사 중"))) panelState.setDetent("peek");
     camera.flyToBuilding(entry.elementId);
   };
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";

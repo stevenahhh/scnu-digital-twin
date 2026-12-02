@@ -1638,9 +1638,9 @@
     {
       "id": "SD-E3-S1",
       "anchor": {
-        "parcel": "PARCEL_ASPHALT_ROAD_ZONE_91",
-        "uM": -15.570629636466368,
-        "vM": 7.105684822283038
+        "parcel": "PARCEL_PAVING_100034702020A00310100000000047547",
+        "uM": -5.257477059482202,
+        "vM": -8.651465394422353
       },
       "estimated": true,
       "evidence": {
@@ -1653,27 +1653,27 @@
         "type": "LineString",
         "coordinates": [
           [
-            -0.5230781330545308,
-            1.9485076302677522
+            -1.954297598072439,
+            -0.5010125914227421
           ],
           [
-            0.5230781330692252,
-            -1.9485076303240745
+            1.954297598072439,
+            0.5010125914227421
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 2.79 m inside a road parcel; moved 1.64 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        243748.5436526604,
-        263721.5246989046
+        243748.9586407417,
+        263723.1152946921
       ]
     },
     {
       "id": "SD-E3-S2",
       "anchor": {
-        "parcel": "PARCEL_ASPHALT_ROAD_ZONE_54",
-        "uM": 9.83529302875888,
-        "vM": -3.9416663285220137
+        "parcel": "PARCEL_PAVING_100034702020A00310100000000047547",
+        "uM": -15.676630220992523,
+        "vM": -10.656706953491486
       },
       "estimated": true,
       "evidence": {
@@ -1686,19 +1686,19 @@
         "type": "LineString",
         "coordinates": [
           [
-            1.9300500112335992,
-            0.6141615109170214
+            2.025133331502116,
+            -0.03350219335563509
           ],
           [
-            -1.9300500112335992,
-            -0.6141615109170214
+            -2.025133331502116,
+            0.03350219335563509
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 2.74 m inside a road parcel; moved 3.78 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        243740.91566416682,
-        263723.2338507223
+        243738.8737698957,
+        263726.4130403361
       ]
     },
     {
@@ -1824,9 +1824,9 @@
     {
       "id": "SD-E5-S2",
       "anchor": {
-        "parcel": "PARCEL_PAVING_100034702020A00310100000000047547",
-        "uM": -28.616548626084818,
-        "vM": -6.555668877627431
+        "parcel": "PARCEL_SUPPORT_ROAD_243712_263738",
+        "uM": 0.5561230726618948,
+        "vM": 8.956441096341518
       },
       "estimated": true,
       "evidence": {
@@ -1839,27 +1839,27 @@
         "type": "LineString",
         "coordinates": [
           [
-            2.5099437864439818,
-            1.7193751441678757
+            2.6572390365040626,
+            1.4816036583490249
           ],
           [
-            -2.509943786469436,
-            -1.7193751441819862
+            -2.6572390365040626,
+            -1.4816036583490249
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 1.30 m inside a road parcel; moved 1.02 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        243729.54474283126,
-        263736.27352996194
+        243728.72733027805,
+        263735.6563348527
       ]
     },
     {
       "id": "SD-E7-S1",
       "anchor": {
         "parcel": "PARCEL_ASPHALT_ROAD_ZONE_44",
-        "uM": -18.080485602330917,
-        "vM": 2.8119053133388006
+        "uM": -17.77527772907931,
+        "vM": 5.306301216356268
       },
       "estimated": true,
       "evidence": {
@@ -1872,27 +1872,27 @@
         "type": "LineString",
         "coordinates": [
           [
-            -3.0941095197482738,
-            0.6349941626620099
+            -3.1352144220584885,
+            0.383616780602956
           ],
           [
-            3.0941095197233413,
-            -0.6349941626770232
+            3.1352144220584885,
+            -0.383616780602956
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 2.47 m inside a road parcel; moved 2.51 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        243639.98104244447,
-        263647.7771643042
+        243641.5292540638,
+        263649.7566095671
       ]
     },
     {
       "id": "SD-E8-S1",
       "anchor": {
         "parcel": "PARCEL_ASPHALT_ROAD_ZONE_78",
-        "uM": 7.3021730879508,
-        "vM": 9.973430341039101
+        "uM": 7.304941773967654,
+        "vM": 10.348772981499762
       },
       "estimated": true,
       "evidence": {
@@ -1905,19 +1905,19 @@
         "type": "LineString",
         "coordinates": [
           [
-            -0.16375440343329709,
-            0.6498670787418274
+            -0.6701628812774172,
+            0.004943404709602639
           ],
           [
-            0.1637544034905475,
-            -0.6498670787313144
+            0.6701628812774172,
+            -0.004943404709602639
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 0.72 m inside a road parcel; moved 0.38 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        243603.99093019954,
-        263718.71965928655
+        243603.62226023196,
+        263718.7901732453
       ]
     },
     {
@@ -2947,9 +2947,9 @@
     {
       "id": "SD-A17-S1",
       "anchor": {
-        "parcel": "PARCEL_ASPHALT_WAY_975429314_104",
-        "uM": -10.549552026932162,
-        "vM": -0.31666532039227935
+        "parcel": "PARCEL_PAVING_100034702020A00310100000000047532",
+        "uM": 57.6419254037821,
+        "vM": 28.18622778836919
       },
       "estimated": true,
       "evidence": {
@@ -2962,19 +2962,19 @@
         "type": "LineString",
         "coordinates": [
           [
-            0.18493724883799967,
-            -5.923211020872787
+            4.857610051340434,
+            -3.3944447517043512
           ],
           [
-            -0.18493724882373264,
-            5.923211020809293
+            -4.857610051340434,
+            3.3944447517043512
           ]
         ]
       },
-      "reason": "No verified wall reading or two-station intersection; prior position retained as a T4 parcel estimate, not a measured wall attachment.",
+      "reason": "VR estimate stood 0.38 m inside a road parcel; moved 0.40 m to 0.3 m behind the nearest kerb, parallel to it (lib/kerbside.mjs, estimated).",
       "centreTM": [
-        244203.61276333797,
-        263667.55137077277
+        244203.31638164836,
+        263667.28924535634
       ]
     },
     {
@@ -4040,6 +4040,49 @@
         }
       ],
       "clean": false
+    }
+  ],
+  "kerbside": [
+    {
+      "id": "SD-E1-S1",
+      "status": "too-deep",
+      "depthM": 5.75264626067558
+    },
+    {
+      "id": "SD-E3-S1",
+      "status": "moved",
+      "depthM": 2.7865650459336733,
+      "shiftM": 1.6438400368875186
+    },
+    {
+      "id": "SD-E3-S2",
+      "status": "moved",
+      "depthM": 2.738199284967758,
+      "shiftM": 3.7784360276270843
+    },
+    {
+      "id": "SD-E5-S2",
+      "status": "moved",
+      "depthM": 1.299821202309409,
+      "shiftM": 1.024252451806926
+    },
+    {
+      "id": "SD-E7-S1",
+      "status": "moved",
+      "depthM": 2.4675075411279828,
+      "shiftM": 2.5129987598256194
+    },
+    {
+      "id": "SD-E8-S1",
+      "status": "moved",
+      "depthM": 0.7239943622547143,
+      "shiftM": 0.3753528518211128
+    },
+    {
+      "id": "SD-A17-S1",
+      "status": "moved",
+      "depthM": 0.37619937181063484,
+      "shiftM": 0.39566632390367523
     }
   ],
   "outsideScope": [

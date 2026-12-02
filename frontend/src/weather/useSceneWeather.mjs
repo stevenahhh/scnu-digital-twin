@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { SKY_OVERRIDES, mapWeatherEffects, precipitationKindFromPty, precipitationKindFromWmo } from "./weatherEffects.mjs";
+import { useSkyOverride } from "./skyOverride.mjs";
 
 // 장면 날씨: 하늘·안개·햇빛 연출에 쓰는 현재 날씨 추정값. 프로젝트 기상 서비스(/environment/full)의 base_weather를
 // 먼저 쓰고, 그것이 없을 때만 키 없는 Open-Meteo 예보 격자(D4에서 약 2.5 km)로 대신한다. 둘 다 추정값이며
@@ -10,8 +12,11 @@ export const OPEN_METEO_TIMEOUT_MS = 8000;
 
 export const SCENE_WEATHER_SOURCE_LABELS = Object.freeze({
   project: "기상청 PTY 기반 운량",
+  "project-sky": "기상청 단기예보 하늘상태",
   "open-meteo": "Open-Meteo 격자, D4에서 약 2.5 km",
 });
+// 시뮬레이션 탭에서 고른 하늘 연출(weatherEffects.SKY_OVERRIDES)은 관측도 추정도 아니라 이렇게 적는다.
+export const SCENE_WEATHER_OVERRIDE_TEXT = "시뮬레이션 설정";
 export const SCENE_WEATHER_DEFAULT_TEXT = "하늘 연출 기본값 · 기상 정보 없음";
 
 // 운량 c -> 햇빛 x (1 - 0.6c), 하늘 탁도 +6c. 시정 v(m) -> 안개가 90 %가 되는 거리를 300..1200 units로 두고
@@ -43,14 +48,17 @@ const isSnowCode = (code) => (code >= 71 && code <= 77) || code === 85 || code =
 
 export function sceneWeatherFromProject(weatherData) {
   const base = weatherData?.base_weather;
-  const cloudCover = finiteOrNull(base?.cloud_cover);
+  // 서버가 지금 시각의 단기예보 하늘상태로 정한 운량(sky_cloud_cover)이 있으면 그것을, 없으면 강수형태 기반 운량을 쓴다.
+  const skyCloudCover = finiteOrNull(base?.sky_cloud_cover);
+  const cloudCover = skyCloudCover ?? finiteOrNull(base?.cloud_cover);
   if (cloudCover === null) return null;
   const pty = finiteOrNull(base?.precipitation_type) ?? 0;
   return {
-    source: "project",
+    source: skyCloudCover === null ? "project" : "project-sky",
     cloudCover: clamp(cloudCover, 0, 1),
     precipitation: PTY_PRECIPITATION_MM[pty] ?? 0,
     snow: PTY_SNOW.has(pty),
+    kind: precipitationKindFromPty(pty),
     visibility: null,
     isDay: null,
   };
@@ -66,6 +74,7 @@ export function parseOpenMeteoCurrent(body) {
     cloudCover: clamp(cloudPercent / 100, 0, 1),
     precipitation: Math.max(0, finiteOrNull(current?.precipitation) ?? 0),
     snow: isSnowCode(code),
+    kind: precipitationKindFromWmo(code),
     visibility: finiteOrNull(current?.visibility),
     isDay: current?.is_day === undefined ? null : Number(current.is_day) === 1,
   };
@@ -88,8 +97,8 @@ export function mapSceneWeather(observation) {
   };
 }
 
-export function describeSky({ cloudCover, precipitation, snow }) {
-  if (precipitation > 0) return snow ? "눈" : "비";
+export function describeSky({ cloudCover, precipitation, snow, kind }) {
+  if (precipitation > 0) return kind === "sleet" ? "진눈깨비" : (kind ?? (snow ? "snow" : "rain")) === "snow" ? "눈" : "비";
   if (cloudCover < 0.25) return "맑음";
   if (cloudCover < 0.5) return "구름 조금";
   if (cloudCover < 0.75) return "구름 많음";
@@ -101,6 +110,9 @@ export function describeSceneWeather(observation) {
     return { sky: null, source: null, estimated: false, text: SCENE_WEATHER_DEFAULT_TEXT };
   }
   const sky = describeSky(observation);
+  if (observation.source === "override") {
+    return { sky, source: SCENE_WEATHER_OVERRIDE_TEXT, estimated: false, text: `하늘 연출 ${sky} · ${SCENE_WEATHER_OVERRIDE_TEXT}` };
+  }
   const cloudPercent = Math.round(observation.cloudCover * 100);
   const source = SCENE_WEATHER_SOURCE_LABELS[observation.source];
   return {
@@ -129,6 +141,8 @@ export async function fetchOpenMeteo(fetchImpl = globalThis.fetch, { signal, tim
 }
 
 // weatherData/weatherState는 useWeatherFeed의 값이다. 프로젝트 피드가 아직 로딩 중이면 Open-Meteo를 부르지 않는다.
+// 시뮬레이션 탭에서 하늘 연출을 고르면(skyOverride) 그 연출을 관측보다 먼저 쓴다.
+// scene은 조명 배율(mapSceneWeather)과 흐림·강수 연출(mapWeatherEffects)을 합친 것이다.
 export function useSceneWeather({ weatherData, weatherState, fetchImpl }) {
   const project = useMemo(() => sceneWeatherFromProject(weatherData), [weatherData]);
   const needsFallback = project === null && weatherState !== "loading";
@@ -153,9 +167,10 @@ export function useSceneWeather({ weatherData, weatherState, fetchImpl }) {
     };
   }, [fetchImpl, needsFallback]);
 
-  const observation = project ?? (needsFallback ? fallback.observation : null);
-  const scene = useMemo(() => mapSceneWeather(observation), [observation]);
+  const override = useSkyOverride();
+  const observation = (override && SKY_OVERRIDES[override]) ?? project ?? (needsFallback ? fallback.observation : null);
+  const scene = useMemo(() => ({ ...mapSceneWeather(observation), ...mapWeatherEffects(observation) }), [observation]);
   const label = useMemo(() => describeSceneWeather(observation), [observation]);
-  const status = project ? "project" : needsFallback ? fallback.status : "loading";
+  const status = override ? "override" : project ? "project" : needsFallback ? fallback.status : "loading";
   return { observation, scene, label, status };
 }

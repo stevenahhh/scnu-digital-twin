@@ -64,6 +64,18 @@ test("a flight can carry its own duration", () => {
   assert.equal(finished, 1);
 });
 
+test("a stalled rendering frame advances a capped flight by one small step", () => {
+  const clock = fakeClock();
+  const engine = createFlyTo({ ...clock, durationMs: 300, maxFrameStepMs: 40 });
+  const views = [];
+  engine.start({ from, to, apply: view => views.push(view) });
+  clock.advance(500);
+  assert.ok(views[0].target[0] > 0 && views[0].target[0] < 1);
+  for (let i = 0; i < 7; i++) clock.advance(40);
+  assert.deepEqual(views.at(-1), to);
+  assert.equal(engine.isActive(), false);
+});
+
 test("cancel stops the flight, notifies onCancel and leaves no pending frame", () => {
   const clock = fakeClock();
   const engine = createFlyTo({ ...clock, durationMs: 800 });

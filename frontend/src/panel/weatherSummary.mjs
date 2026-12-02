@@ -39,7 +39,8 @@ export function summarizeWeather({ feed, mode, simTemp }) {
     isBusy: state === "loading" || isRefreshing,
     observedClock,
     lastGoodLabel,
-    skyStatus: weather?.sky ?? data?.summary?.sky_status ?? null,
+    // 초단기실황에는 하늘상태가 없어 서버가 지금 시각의 단기예보 값을 넣는다(sky_source). 관측이 아니므로 예보라고 밝힌다.
+    skyStatus: weather?.sky ? (weather.sky_source === "kma_forecast" ? `${weather.sky} · 단기예보` : weather.sky) : data?.summary?.sky_status ?? null,
     airQuality: data?.summary?.air_quality_status ?? null,
     alerts: weather ? ALERT_RULES.filter((rule) => rule.check(weather)) : [],
     timeline: Array.isArray(data?.weather_timeline) ? data.weather_timeline.slice(0, 3) : [],

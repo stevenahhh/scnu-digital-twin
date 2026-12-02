@@ -1,9 +1,11 @@
+import { WORKSITE_COLORS as C, addWorksiteUpperBody } from "./lib/worksiteMascot.mjs";
 // An editable, temporary site layer in campus-v2's coordinate frame. The building
 // remains selectable and keeps its surveyed geometry during the renovation.
 import { readFileSync, writeFileSync } from "node:fs";
 import { Euler, Quaternion } from "three";
 import { GlbBuilder } from "./lib/glb.mjs";
 import { Kit, rgb } from "./lib/solids.mjs";
+import { addLibraryWorksite } from "./library-worksite.mjs";
 import { ball, box, limb, part, soft } from "./lib/toyParts.mjs";
 import { signLetters } from "./lib/signLetters.mjs";
 import { metres } from "./lib/frame.mjs";
@@ -25,11 +27,6 @@ if (process.argv[2]) {
   glb.byteLength = binary.byteLength;
 }
 const material = glb.addMaterial({ name: "Worksite_Painted", pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.82 } });
-const C = {
-  ink: "#233a42", petrol: "#167475", sea: "#43aaa3", orange: "#e36429", lemon: "#ffcc48",
-  cream: "#fff2d3", peach: "#f4b18c", blush: "#e99576", hair: "#51372e", sole: "#403731",
-  boot: "#ad6940", wood: "#bf8552", endgrain: "#e7bc83", steel: "#81969b", iron: "#415863",
-};
 const rotation = (x, y, z) => new Quaternion().setFromEuler(new Euler(x, y, z));
 function node(name, kit, props = {}) {
   return glb.addNode({ name, mesh: glb.addMesh(name, [kit.toPrimitive(material)]), ...props });
@@ -43,30 +40,7 @@ for (const x of [-.22, .22]) {
   part(body, soft, [x,.23,.08], [.35,.25,.50], C.boot);
   part(body, soft, [x,.42,0], [.31,.38,.33], C.petrol);
 }
-part(body, ball, [0,.73,0], [.405,.44,.31], C.orange);
-part(body, ball, [0,.62,.07], [.394,.32,.286], C.petrol);
-part(body, soft, [0,.79,.276], [.46,.38,.09], C.sea);
-part(body, soft, [0,.755,.331], [.245,.135,.025], C.petrol);
-for (const x of [-.20,.20]) {
-  limb(body,[x,.89,.29],[x,.99,.09],.048,C.sea);
-  part(body,ball,[x,.90,.312],[.033,.033,.017],C.lemon);
-}
-part(body, ball, [0,1.35,.028], [.475,.431,.394], C.peach);
-part(body, ball, [0,1.37,-.122], [.468,.40,.29], C.hair);
-for (const x of [-.452,.452]) part(body,ball,[x,1.34,0],[.094,.124,.09],C.peach);
-for (const x of [-.168,.168]) {
-  part(body,ball,[x,1.38,.397],[.042,.064,.023],C.ink);
-  part(body,ball,[x-.009,1.403,.416],[.013,.014,.008],C.cream);
-  part(body,ball,[x*1.53,1.278,.342],[.055,.026,.015],C.blush);
-}
-part(body,ball,[0,1.298,.421],[.075,.058,.064],C.peach);
-for(const side of [-1,1]) limb(body,[0,1.20,.396],[side*.067,1.218,.396],.015,C.hair);
-part(body,ball,[0,1.635,.03],[.502,.32,.436],C.lemon);
-part(body,ball,[0,1.615,.075],[.555,.065,.526],C.lemon);
-part(body,soft,[0,1.858,.043],[.13,.17,.39],C.lemon);
-part(body,soft,[0,1.718,.425],[.154,.118,.04],C.petrol);
-part(body,soft,[0,1.719,.448],[.079,.033,.012],C.cream);
-limb(body,[-.481,1.35,-.025],[-.472,1.54,-.13],.023,C.lemon);
+addWorksiteUpperBody(body, C);
 limb(body,[-.34,.94,0],[-.48,.74,.10],.142,C.orange);
 part(body,ball,[-.48,.675,.16],[.116,.137,.11],C.cream);
 
@@ -133,4 +107,5 @@ const beats=[[0,-.34],[.23,-.56],[.41,-.64],[.52,0],[.56,0],[.67,-.44],[.76,-.54
   input:glb.addAccessor(Float32Array.from(beats,([t])=>t),"SCALAR",{target:null,minMax:true}),
   output:glb.addAccessor(Float32Array.from(beats.flatMap(([,angle])=>rotation(angle,0,0).toArray())),"VEC4",{target:null}),interpolation:"LINEAR"
 }],channels:[{sampler:0,target:{node:shoulder,path:"rotation"}}]});
+addLibraryWorksite(glb, node, ground);
 writeFileSync(output,glb.toBuffer());

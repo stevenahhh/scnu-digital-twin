@@ -69,6 +69,7 @@ vi.mock("./lighting/CampusLighting", () => ({ CAMPUS_CANVAS_GL: {}, CampusLighti
 vi.mock("./lighting/ShadowBaker", () => ({ ShadowBaker: () => null }));
 vi.mock("./lighting/WaterReflections", () => ({ WaterReflections: () => null }));
 vi.mock("./weather/SceneWeatherBinding", () => ({ SceneWeatherBinding: () => null }));
+vi.mock("./weather/PrecipitationLayer", () => ({ PrecipitationLayer: () => null }));
 const sceneMock = vi.hoisted(() => ({ suspend: false, fail: false, clearedModels: [] }));
 vi.mock("./CityModel", () => ({
   // suspend가 켜지면 끝나지 않는 Promise를 던져 Suspense fallback이 계속 떠 있게 한다. fail이 켜지면 오류를 던져 3D 실패 안내를 띄운다.
@@ -264,9 +265,9 @@ describe("Main and VWorld feature parity", () => {
     const fetchMock = stubFetch({ weather: rejectNetwork });
     render(<App />);
 
-    const message = await screen.findByText(WEATHER_NETWORK);
-    const strip = message.closest("div");
-    const retry = within(strip).getByRole("button", { name: "다시 시도" });
+    // The alert re-renders while the feed retries; find the message and its button in one pass so a re-render between
+    // the two lookups cannot leave a detached element (closest() would then be null).
+    const retry = await waitFor(() => within(screen.getByText(WEATHER_NETWORK).closest("div")).getByRole("button", { name: "다시 시도" }));
 
     const weatherCallsBefore = countCalls(fetchMock, "/environment/full");
     await user.click(retry);
@@ -456,7 +457,8 @@ describe("Main and VWorld feature parity", () => {
     expect(container.querySelector('[data-qa="compare-open"]')).toBeNull();
     const search = screen.getByRole("combobox", { name: "건물 검색" });
     const timeValue = container.querySelector('[data-qa="time-value"]');
-    const now = screen.getByRole("button", { name: "지금" });
+    // Main opens in live mode (useSunClock initialMode): the 지금 button is pressed and its name carries the live state.
+    const now = container.querySelector('[data-qa="time-now"]');
     const play = screen.getByRole("button", { name: "시간 재생" });
     const slider = screen.getByRole("slider", { name: "시각 (KST)" });
     const cameraButtons = ["확대", "축소", "왼쪽으로 회전", "오른쪽으로 회전", "전체 보기"].map((name) => screen.getByRole("button", { name }));

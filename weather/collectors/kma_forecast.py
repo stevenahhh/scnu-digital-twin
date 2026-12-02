@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import config
+from .kma_current import korean_wall_clock
 from .upstream import UpstreamError, request_json
 
 
@@ -19,8 +20,7 @@ SKY_MAP = {
 
 
 def get_latest_forecast_base_datetime(now: datetime | None = None) -> tuple[str, str]:
-    if now is None:
-        now = datetime.now()
+    now = korean_wall_clock(now)
 
     base_times = ["0200", "0500", "0800", "1100", "1400", "1700", "2000", "2300"]
     candidates = []

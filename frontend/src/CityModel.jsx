@@ -16,13 +16,13 @@ import { createPointerGuard, hasCameraMoved } from "./camera/pointerGuard.mjs";
 import {
   GROUND_MESH_NAME,
   buildGroundGrid,
+  raiseGridOverObstacles,
   clampOrbitAboveGround,
   sampleGroundGrid,
 } from "./camera/terrainClearance.mjs";
-import { createCameraArm, resolveArmLength } from "./camera/buildingClearance.mjs";
 import { isAnchorOccludedByTerrain } from "./utils/campusLabelVisibility.mjs";
 import { CAMERA_PRESETS, D4_CAMERA_OFFSET, focusViewFrom } from "./camera/cameraPresets.mjs";
-import { isFlyToEvent, useFlyTo } from "./camera/useFlyTo.mjs";
+import { useFlyTo } from "./camera/useFlyTo.mjs";
 import { CampusEvents } from "./events/CampusEvents";
 import { frameDampingFactor, isCameraStepEvent } from "./camera/cameraCommands.mjs";
 import { CampusLabelLayer } from "./labels/CampusLabelLayer.jsx";
@@ -95,33 +95,9 @@ const KERB_MATERIAL_NAME = "Kerb";
 // 검사하면 포인터가 한 번 움직일 때 두 메시에만 약 9 ms가 들었다(측정). 경계 상자 트리(three-mesh-bvh)로 검사한다.
 // indirect라 인덱스 버퍼 순서는 그대로다.
 const BVH_MESH_PATTERN = /^(Topography_joined|OuterTerrain)/;
-// 카메라가 뚫고 들어가면 안 되는 건물 메시(여러 프리미티브는 이 이름의 그룹 아래 메시다). 선택 대리 프리즘(pickProxy)은 실제 외관보다
+// 카메라 높이 격자에 지붕을 얹을 건물 메시(여러 프리미티브는 이 이름의 그룹 아래 메시다). 선택 대리 프리즘(pickProxy)은 실제 외관보다
 // 크고 거친 상자라 빼고, 먼 맥락 타일(Context_Far_*)은 카메라가 가지 않는 곳이라 뺀다. 모두 합쳐 약 8만 삼각형이다.
 const BUILDING_COLLIDER_PATTERN = /^(BLD_|CampusBuildings|Context_Buildings|FrontKit_)/;
-// 카메라 뒤로 이 거리까지 보고 카메라가 건물 안에 들어가 있는지 판단한다(캐럼퍼스에서 가장 큰 건물보다 길다).
-const ARM_EXIT_SEARCH = 300;
-
-// 목표점(origin)에서 direction으로 최대 far까지 건물 면과의 교차를 거리순 [{ distance, entering }]로 돌려준다.
-// 재질이 앞면만 그리더라도 건물 안팎을 가르려면 뒷면도 봐야 하므로 양면으로 검사하고, 면 법선으로 들어감·나감을 가른다.
-const armRay = new THREE.Ray();
-const armLocalRay = new THREE.Ray();
-const armInverse = new THREE.Matrix4();
-const armNormal = new THREE.Vector3();
-function castBuildingHits(colliders, origin, direction, far) {
-  armRay.set(origin, direction);
-  const hits = [];
-  for (const mesh of colliders) {
-    armInverse.copy(mesh.matrixWorld).invert();
-    armLocalRay.copy(armRay).applyMatrix4(armInverse);
-    for (const hit of mesh.geometry.boundsTree.raycast(armLocalRay, THREE.DoubleSide)) {
-      const distance = hit.point.applyMatrix4(mesh.matrixWorld).distanceTo(origin);
-      if (distance > far || !hit.face) continue;
-      armNormal.copy(hit.face.normal).transformDirection(mesh.matrixWorld);
-      hits.push({ distance, entering: armNormal.dot(direction) < 0 });
-    }
-  }
-  return hits.sort((a, b) => a.distance - b.distance);
-}
 // 노면 표시(Road_Marking, 생성기 stages/markings.mjs): 항공사진에서 찾은 도색을 그 아래의 온전한 포장면 위 6 mm에 얹은 얇은 메시다.
 // 포장면은 도색 모양으로 뚫지 않으므로, 먼 거리의 깊이 정밀도에서도 겹치지 않도록 폴리곤 오프셋으로 늘 지면 앞에 그린다.
 // 평평한 도색이라 그림자를 드리우지 않고, 캠퍼스 전체에 걸친 삼각형을 포인터가 움직일 때마다 검사하지 않도록 클릭 판정에서도 뺀다.
@@ -150,7 +126,7 @@ const LAMP_POOL_DEPTH_BIAS = 0.5;
 // 야외 시설물(Furniture*, 생성기 stages/furniture.mjs): 벽·관람석·구령대·쉘터·퍼걸러·벤치 등을 재질마다 하나로 합친 메시다.
 // 삼각형이 캠퍼스 전체에 퍼져 있어 포인터가 움직일 때마다 검사하지 않도록 클릭 판정에서 뺀다. 반투명 유리·그물
 // (Furniture_Glass)은 그림자를 드리우지 않는다. 위치는 항공사진 조사값이고 모양·높이는 VR 투어를 보고 정한 추정값이다.
-const FURNITURE_MATERIAL_PATTERN = /^Furniture/;
+const isNearbyElement = mesh => /^(Tree_|Furniture)/.test(mesh.material?.name ?? "");
 const FURNITURE_GLASS_MATERIAL_NAME = "Furniture_Glass";
 // 환경(하늘) 반사는 빛날 수 있는 재질에만: 건물 유리를 품은 재질(정면 아틀라스·앞면 키트·반투명 유리)과 연못 물(lighting/water.mjs).
 // 그 밖(지면·지붕·수관·시설물)은 환경맵의 반사(specular) 항만 끄고 확산(diffuse) 하늘빛은 그대로 받아 조명 균형이 바뀌지 않는다.
@@ -284,15 +260,16 @@ function getSelectableMeta(object) {
 
   // 생성기의 BLD_SCNU_* 선택 대리 노드(pickProxy)는 공통 요소 목록에 없으므로 이름을 GLB extras.label에서 가져온다.
   const proxy = Boolean(node.userData?.pickProxy);
+  const detailedE2 = rawName === "BLD_SCNU_E2" && CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed;
+  const workStatus = buildingMeta.elementId === "BLD_C1" ? "앞 광장 조성 중" : detailedE2 ? "공사 중" : null;
+  const label = detailedE2 ? node.userData.label : buildingMeta.label ?? (proxy ? node.userData.label : null);
   return {
     name: rawName,
     elementId: buildingMeta.elementId,
     // 팝업·미기후 요청에 쓰는 요소 id. 대장 코드가 기존 요소와 같은 대리 노드는 그 요소(BLD_A6 등)를 쓴다.
     dataElementId:
       (proxy ? resolveProxyDataElementId(rawName, node.userData, ELEMENT_NAME_MAP) : null) ?? buildingMeta.elementId,
-    label: (rawName === "BLD_SCNU_E2" && CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed)
-      ? `${node.userData.label} · 공사 중`
-      : buildingMeta.label ?? (proxy ? node.userData.label ?? null : null),
+    label: label && workStatus ? `${label} · ${workStatus}` : label ?? null,
     proxy,
     // 생성기가 GLB extras에 남긴 추정 계보(새 필드). 패널의 추정 표기만 읽는다.
     heightLineage: node.userData?.heightLineage ?? null,
@@ -467,12 +444,6 @@ export function CityModel({
   // 카메라 지면 충돌용 지면 격자(월드 좌표). 캠퍼스 지형과 바깥 산을 모두 덮는다.
   const groundGridRef = useRef(null);
   const groundEdgeRef = useRef(null);
-  // 카메라 건물 충돌: BVH를 만든 건물 메시, 벽에 밀려도 사용자가 정한 거리를 기억하는 팔, 직전에 검사한 카메라·목표점.
-  const buildingCollidersRef = useRef([]);
-  const [cameraArm] = useState(() => createCameraArm());
-  const armPoseRef = useRef({ position: new THREE.Vector3(NaN, NaN, NaN), target: new THREE.Vector3(NaN, NaN, NaN), offset: new THREE.Vector3() });
-  // 시점 버튼·검색·도우미의 비행은 설계한 시점이라 벽 충돌로 당기지 않는다. 사람이 다시 조작하면(궤도, 확대, 단추) 충돌을 다시 적용한다.
-  const armHeldRef = useRef(false);
 
   // 누르기·놓기는 window 캡처 단계에서 먼저 기록한다. R3F의 pointerup과 라벨 click보다 앞서고, OrbitControls가
   // 포인터를 캡처해도 빠지지 않는다. 누른 곳이 캔버스인지, 라벨인지, 그 밖(패널 등)인지도 함께 남긴다.
@@ -605,7 +576,6 @@ export function CityModel({
       labelPassFramesRef.current = 2;
     };
     const handleStart = (event) => {
-      armHeldRef.current = isFlyToEvent(event);
       if (isCameraStepEvent(event)) return;
       motionSettle.start();
       if (motion.timer) clearTimeout(motion.timer);
@@ -682,7 +652,6 @@ export function CityModel({
 
       const isRoadMarking = child.material?.name === ROAD_MARKING_MATERIAL_NAME;
       const isGroundLayer = GROUND_LAYER_PATTERN.test(child.material?.name ?? "");
-      const isFurniture = FURNITURE_MATERIAL_PATTERN.test(child.material?.name ?? "");
       const isKerb = child.material?.name === KERB_MATERIAL_NAME;
       if (BVH_MESH_PATTERN.test(child.name) && !child.geometry.boundsTree) {
         child.geometry.boundsTree = new MeshBVH(child.geometry, { indirect: true });
@@ -700,7 +669,7 @@ export function CityModel({
       if (isNonCaster) nonCasterNames.push(child.name);
       child.receiveShadow = !(NON_RECEIVER_PARENT_PATTERN.test(child.parent?.name ?? "") || NON_RECEIVER_PARENT_PATTERN.test(child.name));
       child.material = child.material.clone();
-      if (isFurniture || isKerb || isBuildingModelNode(child) || isBuildingModelNode(child.parent)) skipPointer(child);
+      if (isKerb || isBuildingModelNode(child) || isBuildingModelNode(child.parent)) skipPointer(child);
       // 연못 물(Furniture_Water): 하늘 환경맵을 비추고, 내려다보면 비치고 비스듬히 보면 거의 불투명(프레넬)
       if (child.material.name === WATER_MATERIAL_NAME) {
         child.material.onBeforeCompile = (shader) => patchWaterFresnel(shader);
@@ -879,16 +848,25 @@ export function CityModel({
       }
       sources.push({ positions, index: object.geometry.index?.array ?? null });
     });
-    groundGridRef.current = sources.length > 0 ? buildGroundGrid(sources) : null;
-    const colliders = [];
+    const roofs = [];
     scene.traverse((object) => {
       if (!object.isMesh || object.isInstancedMesh || object.userData.pickProxy) return;
       if (!BUILDING_COLLIDER_PATTERN.test(object.name) && !BUILDING_COLLIDER_PATTERN.test(object.parent?.name ?? "")) return;
       if (object.parent?.userData?.pickProxy || !object.geometry?.attributes?.position) return;
-      if (!object.geometry.boundsTree) object.geometry.boundsTree = new MeshBVH(object.geometry, { indirect: true });
-      colliders.push(object);
+      const attribute = object.geometry.attributes.position;
+      const positions = new Float32Array(attribute.count * 3);
+      for (let k = 0; k < attribute.count; k += 1) {
+        point.fromBufferAttribute(attribute, k).applyMatrix4(object.matrixWorld);
+        positions[k * 3] = point.x;
+        positions[k * 3 + 1] = point.y;
+        positions[k * 3 + 2] = point.z;
+      }
+      roofs.push({ positions, index: object.geometry.index?.array ?? null });
     });
-    buildingCollidersRef.current = colliders;
+    // 카메라 높이 격자: 지형 위에 건물 지붕을 얹는다. 위아래로 돌리다 건물에 닿으면 지붕 위를 타고 넘어가므로
+    // 건물 안에 들어가 앞벽·뒷벽 사이로 순간이동하지 않는다(raiseGridOverObstacles).
+    const ground = sources.length > 0 ? buildGroundGrid(sources) : null;
+    groundGridRef.current = ground && roofs.length > 0 ? raiseGridOverObstacles(ground, roofs) : ground;
     // 지면 메시의 수평 범위(장면 좌표)와 평균 높이: 화면 검사(QA)가 모델 가장자리 안팎의 밝기를 잰다(data-model-edge).
     let minX = Infinity; let maxX = -Infinity; let minZ = Infinity; let maxZ = -Infinity; let sumY = 0; let n = 0;
     for (const { positions } of sources) {
@@ -1138,11 +1116,9 @@ export function CityModel({
     }
   });
 
-  // 카메라(와 near 평면)를 지면 위에 둔다. OrbitControls(우선순위 -1)·시점 비행·클릭 포커스가 이번 프레임의
-  // 자리를 정한 뒤, 그 자리가 지면 + 여유보다 낮으면 같은 거리에서 위로 돌려 올린다. 렌더 전에 고치므로
-  // 땅속 프레임이 보이지 않고, 지면 격자가 연속이라 올라가는 움직임도 매끄럽다. 라벨 패스보다 앞에 둔다.
-  // 그다음 카메라가 건물 안에 들어갔으면 가까운 벽 바깥으로 옮긴다(buildingClearance.mjs). 사이를 가로막기만 하는
-  // 건물은 카메라를 움직이지 않는다. 건물에서 빠져나면 사용자가 정한 거리로 돌아간다. 카메라·목표점이 그대로면 다시 검사하지 않는다.
+  // 카메라(와 near 평면)를 지면과 건물 지붕 위에 둔다. OrbitControls(우선순위 -1)·시점 비행·클릭 포커스가 이번 프레임의
+  // 자리를 정한 뒤, 그 자리가 높이 격자(지형 + 지붕, raiseGridOverObstacles) + 여유보다 낮으면 같은 거리에서 위로 돌려 올린다.
+  // 렌더 전에 고치므로 땅속·건물 속 프레임이 보이지 않고, 격자가 연속이라 올라가는 움직임도 매끄럽다. 라벨 패스보다 앞에 둔다.
   useFrame(() => {
     const grid = groundGridRef.current;
     const controls = controlsRef?.current;
@@ -1160,27 +1136,6 @@ export function CityModel({
         camera.position.set(next[0], next[1], next[2]);
         moved = true;
       }
-    }
-    const colliders = buildingCollidersRef.current;
-    const pose = armPoseRef.current;
-    if (target && armHeldRef.current) {
-      pose.position.copy(camera.position);
-      pose.target.copy(target);
-    } else if (target && colliders.length > 0 && !(pose.position.equals(camera.position) && pose.target.equals(target))) {
-      const offset = pose.offset.copy(camera.position).sub(target);
-      const actual = offset.length();
-      if (actual > 1e-6) {
-        const desired = cameraArm.desired(actual);
-        offset.divideScalar(actual);
-        const length = resolveArmLength(castBuildingHits(colliders, target, offset, desired + ARM_EXIT_SEARCH), desired);
-        cameraArm.placed(length);
-        if (Math.abs(length - actual) > 1e-4) {
-          camera.position.copy(target).addScaledVector(offset, length);
-          moved = true;
-        }
-      }
-      pose.position.copy(camera.position);
-      pose.target.copy(target);
     }
     if (!moved) return;
     if (target) camera.lookAt(target);
@@ -1319,17 +1274,19 @@ export function CityModel({
   });
 
   // 고른 건물·묶음 쪽으로 800ms 비행한다. 지금 카메라가 있는 방위에서 D4 시점과 같은 거리로 다가간다.
-  const flyToFocus = (point, frontView = false) => {
+  // kind: building(건물 시점 거리), cluster(묶음), nearby(주변 요소: 지금 방위에서 85 % 거리), front(행사 안내판: 남쪽 정면 위).
+  const flyToFocus = (point, kind = "building") => {
     const target = point.toArray();
-    const view = frontView
-      ? { position: [point.x, point.y + 35, point.z + 90], target }
-      : focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
-    focusFlightRef.current = true;
-    const flown = flyFocus({ id: "focus", ...view }, {
+    const controls = controlsRef?.current;
+    let view;
+    if (kind === "front") view = { position: [point.x, point.y + 35, point.z + 90], target };
+    else if (kind === "nearby" && controls) view = { target, position: camera.position.clone().sub(controls.target).multiplyScalar(.85).add(point).toArray() };
+    else view = focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
+    const flown = flyFocus({ id: "focus", buildingFocus: kind === "building", ...view }, {
       onFinish: () => { focusFlightRef.current = false; },
       onCancel: () => { focusFlightRef.current = false; },
     });
-    if (!flown) focusFlightRef.current = false;
+    focusFlightRef.current = flown && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   };
 
   // R3F는 pointerup에 delta를 계산하지 않는다(항상 0). 클릭 여부는 pointerGuard가 누른 위치·시간으로 판단한다.
@@ -1338,7 +1295,10 @@ export function CityModel({
     if (editing) return;
     const root = getSelectableRoot(e.object);
     const meta = getSelectableMeta(root);
-    if (!meta) return;
+    if (!meta) {
+      if (isNearbyElement(e.object)) handleNearbyClick(e);
+      return;
+    }
 
     e.stopPropagation();
     if (!pointerGuard.acceptClick({ pointerId: e.pointerId, origin: "canvas" })) return;
@@ -1367,6 +1327,14 @@ export function CityModel({
           estimate: estimateOf(meta),
         },
       });
+    }
+  };
+
+  const handleNearbyClick = (e) => {
+    if (editing) return;
+    e.stopPropagation();
+    if (pointerGuard.acceptClick({ pointerId: e.pointerId, origin: "canvas" })) {
+      flyToFocus(e.point, "nearby");
     }
   };
 
@@ -1402,6 +1370,8 @@ export function CityModel({
   // 키보드(Enter/Space)로 누른 라벨은 detail이 0이다.
   const handleLabelClick = (anchor, event) => {
     if (!pointerGuard.acceptClick({ origin: "label", keyboard: event.detail === 0 })) return;
+    const [x,y,z] = anchor.position;
+    flyToFocus(new THREE.Vector3(x - center.x, y - 6, z - center.z));
     if (onSelect) {
       onSelect(anchor.name, 1200, anchor.position, anchor.elementId);
     }
@@ -1426,7 +1396,7 @@ export function CityModel({
     if (members.length === 0) return;
     const sum = members.reduce((acc, anchor) => acc.add(new THREE.Vector3(...anchor.position)), new THREE.Vector3());
     sum.divideScalar(members.length);
-    flyToFocus(new THREE.Vector3(sum.x - center.x, sum.y - 6, sum.z - center.z));
+    flyToFocus(new THREE.Vector3(sum.x - center.x, sum.y - 6, sum.z - center.z), "cluster");
   };
 
   // 라벨 층 콜백은 한 번만 만들고 최신 핸들러를 ref로 부른다(층의 노드 풀이 콜백 때문에 다시 그려지지 않게).
@@ -1497,10 +1467,10 @@ export function CityModel({
           onPointerOut={handlePointerOut}
         />
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
-      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
       {!editing && !labelsHidden && !presentation && (
-        <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, true)} />
+        <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "front")} />
       )}
       </group>
       <ModelEditorScene scene={scene} controlsRef={controlsRef} />
