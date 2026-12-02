@@ -1,6 +1,6 @@
 // 카메라 단추·키보드 조작의 순수 계산과, 그것을 OrbitControls에 적용하는 얇은 층.
 // 위치·목표는 [x, y, z] 배열이다. 회전은 목표점을 지나는 세로축 둘레, 확대는 목표점까지 거리의 배율이다.
-// 최소 거리 3 단위(약 5 m)는 건물 앞·거리 높이까지 다가가게 한다. 벽을 뚫는 것은 건물 충돌(buildingClearance.mjs)이 막는다.
+// 최소 거리 3 단위(약 5 m)는 건물 앞·거리 높이까지 다가가게 한다. 벽을 뚫는 것은 지붕을 얹은 높이 격자(terrainClearance.raiseGridOverObstacles)가 막는다.
 export const ORBIT_LIMITS = Object.freeze({ minDistance: 3, maxDistance: 520 });
 // 단추·키 이동 한 단계가 PAN_STEP 전체를 쓰는 목표점 거리. 더 가까우면 거리에 비례해 줄인다.
 const PAN_FULL_STEP_DISTANCE = 30;
