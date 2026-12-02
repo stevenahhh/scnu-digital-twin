@@ -12,6 +12,7 @@ import {
   cameraPreset,
   energyRooftop,
   panelTab,
+  screenIdle,
   screenReset,
 } from "./operatorCommands.mjs";
 
@@ -51,6 +52,7 @@ test("a send result reports how many public screens got the command, or why it f
 
 test("command builders produce exactly the remote command contract", () => {
   assert.deepEqual(screenReset(), { kind: "screen.reset", args: {} });
+  assert.deepEqual(screenIdle(), { kind: "screen.idle", args: {} });
   assert.deepEqual(energyRooftop("auto"), { kind: "energy.rooftop", args: { building: "BLD_D4", action: "auto" } });
   assert.deepEqual(energyRooftop("show"), { kind: "energy.rooftop", args: { building: "BLD_D4", action: "show" } });
   assert.throws(() => energyRooftop("delete"), /action/);

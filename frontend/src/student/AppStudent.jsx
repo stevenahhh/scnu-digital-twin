@@ -42,6 +42,8 @@ import { assistantContext, applyAssistantAction } from "../assistant/assistantAc
 import { useAssistant } from "../assistant/useAssistant.mjs";
 import { AssistantDock } from "../assistant/AssistantDock.jsx";
 import { useScreenCommands } from "../live/screenCommands.mjs";
+import { useIdleAirshot } from "../idle/useIdleAirshot.mjs";
+import { AirshotLayer } from "../idle/AirshotLayer.jsx";
 
 const D4SectionExperience = lazy(() => import("../vworld/D4SectionExperience").then((module) => ({ default: module.D4SectionExperience })));
 const ROOT_CLASS = "dashboard-root relative h-dvh w-screen overflow-clip bg-canvas text-ink";
@@ -143,6 +145,10 @@ export default function AppStudent() {
   useScreenCommands({
     tabs: STUDENT_TAB_VALUES, isCampus, camera, flow, panelState, setActiveTab, pickBuilding: handleSearchPick, closeOverlays: noop,
   });
+  const airshot = useIdleAirshot({
+    controlsRef: orbitControlsRef, canvasStateRef, camera,
+    onEnter: () => { if (!isCampus) flow.exitD4Section(); },
+  });
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = isCampus && selection.selectedId ? (
     <SelectionInspector
@@ -205,6 +211,7 @@ export default function AppStudent() {
           restrictions: restrictions.items,
         }}
       />
+      <AirshotLayer airshot={airshot} />
       {isSceneLoading && <SceneLoadingNotice key={sceneAttempt} insetRight={mapInsetRight} onRetry={retryScene} />}
       <DashboardShell
         ref={panelRef}
