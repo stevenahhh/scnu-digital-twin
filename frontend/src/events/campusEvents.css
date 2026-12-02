@@ -1,0 +1,13 @@
+.campus-event { position: relative; width: 42px; height: 42px; font-family: inherit; }
+.campus-event-star { width: 100%; height: 100%; cursor: pointer; border-radius: 50%; background: transparent; border: 0; }
+.campus-event-star:focus-visible { outline: 2px solid #dab034; }
+.campus-event-card { position: relative; box-sizing: border-box; width: 288px; height: 224px; padding: 12px 14px; background: #fffefa; color: #25352f; border: 1px solid #d0d7d1; border-radius: 7px; pointer-events: auto; font-family: inherit; backface-visibility: hidden; }
+.campus-event-card[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.campus-event-list { display: flex; gap: 10px; }
+.campus-event-list article { flex: 1; min-width: 0; }
+.campus-event-list h3 { margin: 0 12px 2px 0; font-size: 13px; font-weight: 600; line-height: 1.45; }
+.campus-event-list p { margin: 0 0 8px; font-size: 11px; color: #59675f; }
+.campus-event-list a { display: block; border: 1px solid #c9cfc9; border-radius: 5px; padding: 3px; }
+.campus-event-list img { width: 100%; height: 137px; object-fit: contain; }
+.campus-event-close { position: absolute; right: 3px; top: 1px; padding: 1px 4px; background: transparent; border: 0; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .campus-event-card, .campus-event-card[aria-hidden="true"] { transition: none; } }
