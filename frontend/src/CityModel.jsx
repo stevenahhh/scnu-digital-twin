@@ -61,6 +61,7 @@ import { CampusGrass } from "./render/CampusGrass";
 import { E2Worksite } from "./render/E2Worksite";
 import { PavilionStudent } from "./render/PavilionStudent";
 import { D4Walkway } from "./render/D4Walkway";
+import { CampusMascots } from "./render/CampusMascots";
 import { MedPromo } from "./render/MedPromo";
 import { ModelEditorScene } from "./editor/ModelEditorScene";
 import { modelEditStore } from "./editor/modelEditsApi.mjs";
@@ -1507,6 +1508,7 @@ export function CityModel({
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && pavilion && <PavilionStudent pavilion={pavilion} obscured={labelsHidden} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <D4Walkway scene={scene} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusMascots scene={scene} obscured={labelsHidden} onPointerUp={handleNearbyClick} />}
       {!editing && !labelsHidden && !presentation && (
         <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "event")} />
       )}
