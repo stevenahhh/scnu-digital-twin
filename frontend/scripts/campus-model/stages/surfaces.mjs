@@ -46,17 +46,16 @@ export const SURFACE_LIFT_M = (precedence) => Math.min(0.036, 0.006 * precedence
 
 // Mesh -> CC0 tile class (ground-materials.json `cls`). Each primitive's material carries its layers' precedence as
 // extras.polygonOffsetRank (CityModel), so the polygon offset and the lift agree.
+const ROAD_ASPHALT = { tile: "asphalt", baseColorFactor: [0.72, 0.90, 0.94, 1] };
 export const GROUND_MESHES = Object.freeze({
   Ground_Sports: {},
   // Todo 13c: clear-sky NGII comparison, class-wide estimated albedo (no photo pixels or baked shade).
-  Ground_Asphalt: { tile: "asphalt", baseColorFactor: [0.72, 0.90, 0.94, 1] },
-  // ZONE17: observed red paving, substrate/use unknown. This CC0 tile is a
-  // visual estimate, not a claim that the underlying material is asphalt.
-  Ground_RedRoad: { tile: "asphalt-red" },
+  Ground_Asphalt: ROAD_ASPHALT,
+  Ground_RedRoad: ROAD_ASPHALT,
   Ground_Lot: { tile: "lot" },
   // VR scenes a2-e5: light grey pavers with scattered dark squares (data/paving-patterns.json campus-speckle, 추정)
   Ground_Pavers: { pattern: "campus-speckle", baseColorFactor: [0.26, 0.30, 0.22, 1] },
-  Ground_Bicycle: { tile: "asphalt-red" },
+  Ground_Bicycle: ROAD_ASPHALT,
   // catalogue paving supplements: one primitive per pattern, laid along each supplement's axis (layer.pattern, uvFrame)
   Ground_Plaza: { patterned: true, baseColorFactor: [0.50, 0.54, 0.42, 1] },
   Ground_Apron: { tile: "concrete", baseColorFactor: [0.49, 0.54, 0.39, 1] },
@@ -124,7 +123,9 @@ export function surfaceGeometry({ layers, surface, tileSize, heightOffset = (lay
   const groupOrder = new Map();
   // the group comes from the whole layer, before the D4 material scope cuts it into pieces
   const grouped = groupOf ? layers.map((layer) => ({ ...layer, nodeGroup: groupOf(layer) })) : layers;
-  const scopedLayers = grouped.flatMap(layer => {
+  const scopedLayers = grouped.flatMap(source => {
+    // The drivable ring uses road-scale UVs; the central island keeps its own finish.
+    const layer = source.paint?.kind === "roundabout" ? { ...source, mesh: "Ground_Asphalt", paint: null } : source;
     const tile = D4_MATERIAL_SCOPE.patternClasses?.[layer.pattern] ?? D4_MATERIAL_SCOPE.surfaceClasses[layer.mesh];
     if (!tile) return [layer];
     const [w,s,e,n] = D4_MATERIAL_SCOPE.bbox;
