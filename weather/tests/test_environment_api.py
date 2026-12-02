@@ -5,6 +5,18 @@ from weather.collectors.upstream import UpstreamError
 from weather.collectors.cache import TTLCache
 
 
+def test_zone_environment_keeps_the_kma_observation_time_next_to_the_airkorea_time() -> None:
+    weather = {"timestamp": "20261202T1500", "observed_at": "2026-12-02T15:00:00+09:00", "temperature": 18.0,
+               "humidity": 70.0, "wind_speed": 1.5}
+    air_quality = {"pm10": 33.0, "observed_at": "2026-12-02T16:00:00+09:00", "air_quality_source": "airkorea"}
+
+    base = weather_app._build_zone_environment(weather, air_quality)["base_weather"]
+
+    assert base["observed_at"] == "2026-12-02T15:00:00+09:00"
+    assert base["air_quality_observed_at"] == "2026-12-02T16:00:00+09:00"
+    assert base["pm10"] == 33.0
+
+
 def test_zone_environment_keeps_weather_when_air_quality_is_unavailable(monkeypatch) -> None:
     weather = {
         "timestamp": "20260820T1200",

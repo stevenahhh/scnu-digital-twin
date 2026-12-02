@@ -566,8 +566,10 @@ def get_heatmap():
 # =========================================================
 
 def _build_zone_environment(weather: Dict[str, Any], air_quality: Dict[str, Any]):
+    # observed_at stays the KMA observation time; the AirKorea time goes to air_quality_observed_at.
     weather = dict(weather)
-    weather.update(air_quality)
+    weather.update({key: value for key, value in air_quality.items() if key != "observed_at"})
+    weather["air_quality_observed_at"] = air_quality.get("observed_at")
     return build_environment_result(weather, ZONES)
 
 
