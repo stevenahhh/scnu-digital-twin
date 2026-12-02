@@ -2,7 +2,6 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Component, Suspense, useEffect, useRef } from "react";
 import { AnimationMixer, Vector3 } from "three";
-import { POINTER_EXCLUDED_LAYER } from "./canvasLifecycle.mjs";
 import { attachLayerPlayback, layerPaused, pointInView } from "./layerPlayback.mjs";
 
 // A removable layer in the detailed campus frame. Its GLB also contains the
@@ -21,7 +20,7 @@ export class E2Worksite extends Component {
   }
 }
 
-function WorksiteLayer({ obscured, controlsRef }) {
+function WorksiteLayer({ obscured, controlsRef, onPointerUp }) {
   const { scene, animations, nodes } = useGLTF(LAYER_URL);
   const { gl, invalidate } = useThree();
   const playback = useRef(null);
@@ -31,7 +30,6 @@ function WorksiteLayer({ obscured, controlsRef }) {
     mixer.update(0);
     scene.traverse(child => {
       if (!child.isMesh) return;
-      child.layers.set(POINTER_EXCLUDED_LAYER);
       child.castShadow = child.receiveShadow = true;
     });
     const state = Object.assign(attachLayerPlayback(gl, invalidate), { mixer, position: new Vector3(), orbit: null, originalMin: 0 });
@@ -62,5 +60,5 @@ function WorksiteLayer({ obscured, controlsRef }) {
     s.mixer.update(Math.min(dt, .08));
     invalidate();
   });
-  return <primitive object={scene} />;
+  return <primitive object={scene} onPointerUp={onPointerUp} />;
 }
