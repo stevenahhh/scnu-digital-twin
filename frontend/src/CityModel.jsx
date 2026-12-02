@@ -57,6 +57,7 @@ import {
 import { WATER_ENV_INTENSITY, WATER_MATERIAL_NAME, patchWaterFresnel } from "./lighting/water.mjs";
 import { clipPolygonAhead } from "./render/clipPolygon.mjs";
 import { POINTER_EXCLUDED_LAYER } from "./render/canvasLifecycle.mjs";
+import { CampusCats } from "./render/CampusCats";
 import { CampusGrass } from "./render/CampusGrass";
 import { E2Worksite } from "./render/E2Worksite";
 import { PavilionStudent } from "./render/PavilionStudent";
@@ -399,6 +400,7 @@ export function CityModel({
   chromeRefs,
   // 지금 눌린 카메라 시점 id. 지면 시점(정문)에서는 라벨이 거리(street) 단계가 된다.
   activePresetId = null,
+  onCatGroupChange,
   // 발표 모드: 라벨 상한을 절반으로 줄이고 점 표시를 끈다.
   presentation = false,
   // 마우스를 올린 칩에 붙일 대표 추정값(요소 id -> 문자열). 이미 받아 둔 팝업 데이터에서만 만든다.
@@ -1098,7 +1100,7 @@ export function CityModel({
 
     // 드래그가 움직인 카메라, 클릭 포커스 비행(focusFlightRef), 장면 연출(scriptedCamera) 중에는 근접만으로 건물·D4를 열지 않는다. 비행이 지나가는
     // 이웃 건물이 방금 클릭한 건물의 패널을 빼앗거나 D4 상세를 여는 일을 막는다. 상태는 계속 따라가서 이후 휠 줌은 그대로 동작한다.
-    const autoOpenBlocked = dragDriven || focusFlightRef.current || scriptedCamera.isActive();
+    const autoOpenBlocked = dragDriven || focusFlightRef.current || scriptedCamera.isActive() || activePresetIdRef.current?.startsWith("cat:");
     if ((onBuildingProximity || onD4Enter) && labelAnchors.length > 0) {
       let nearest = null;
       let nearestDistance = Infinity;
@@ -1502,6 +1504,8 @@ export function CityModel({
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
         />
+        {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusCats obscured={labelsHidden} onPointerUp={handleNearbyClick}
+          controlsRef={controlsRef} activePresetId={activePresetId} onGroupChange={onCatGroupChange} />}
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && pavilion && <PavilionStudent pavilion={pavilion} obscured={labelsHidden} onPointerUp={handleNearbyClick} />}

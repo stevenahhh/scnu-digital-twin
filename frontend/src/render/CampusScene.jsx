@@ -65,7 +65,7 @@ export const CampusScene = memo(function CampusScene({
   controlsRef, selectedId, labelsHidden, occluderRef, chromeRefs,
   activePresetId, selectedElementId, selectionOutline, onLabelRegistry, onDragStart, headlineById,
   onSelect, onBuildingClick, onBuildingProximity, onD4Enter, onOrbitStart, onOrbitEnd, onLoadingChange, attempt = 0, presentation = false,
-  onCompare, restrictions, labelRegistry,
+  onCompare, restrictions, labelRegistry, onCatGroupChange,
 }) {
   // 의대 예정 부지를 띄우는 동안에는 캠퍼스 모형과 교통 시뮬레이션을 내린다. 숨기기만 하면 보이지 않는 건물이 클릭을 받고
   // CityModel의 카메라 충돌 보정이 캠퍼스 지형을 기준으로 계속 실행된다.
@@ -142,6 +142,7 @@ export const CampusScene = memo(function CampusScene({
           occluderRef={occluderRef}
           chromeRefs={chromeRefs}
           activePresetId={activePresetId}
+          onCatGroupChange={onCatGroupChange}
           selectedElementId={selectedElementId}
           selectionOutline={selectionOutline}
           onLabelRegistry={onLabelRegistry}

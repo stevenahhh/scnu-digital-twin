@@ -29,7 +29,7 @@ export const PHONE_SEARCH_PLACEHOLDER = "건물 검색";
 export const CampusHud = forwardRef(function CampusHud(
   {
     mode = "desktop", insetRight, camera, clock, playing, onPlayingChange, presenting = false, onTogglePresentation,
-    tour = null, search = null, moreMenu = null, sceneWeather = null, sheetDetent = null, medSiteSwitch = false, route = null,
+    tour = null, search = null, moreMenu = null, sceneWeather = null, sheetDetent = null, medSiteSwitch = false, route = null, onLeaveInterior,
   },
   ref,
 ) {
@@ -103,6 +103,12 @@ export const CampusHud = forwardRef(function CampusHud(
         )}
         {route && !medSite && <RouteToggle open={routeOpen} onToggle={toggleRoute} compact={phone} />}
         {medSiteSwitch && <MedSiteToggle active={medSite} onToggle={toggleMedSite} compact={phone} />}
+        {!medSite && camera.visitNextCat && (
+          <Button iconOnly label="다음 캠퍼스 고양이 보기" data-qa="next-campus-cat"
+            icon={<span aria-hidden="true" className="text-lg leading-none">🐈</span>}
+            onClick={() => { onLeaveInterior?.(); camera.visitNextCat(); }}
+            className="pointer-events-auto shrink-0" />
+        )}
         <div className={cx("ml-auto flex shrink-0 items-center gap-2", FOLLOW_MOTION)} style={follow.style}>
           {moreMenu}
         </div>

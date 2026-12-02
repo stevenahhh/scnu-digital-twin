@@ -182,6 +182,7 @@ export default function AppStudent() {
         route={isCampus ? { registry: flow.labelRegistry, selectedId: selection.selectedId } : null}
         sheetDetent={viewportMode === "phone" ? (isCampus ? panelState.detent : "full") : null}
         medSiteSwitch
+        onLeaveInterior={isCampus ? undefined : flow.exitD4Section}
       />
       <CampusCanvas
         ref={mapLayerRef}

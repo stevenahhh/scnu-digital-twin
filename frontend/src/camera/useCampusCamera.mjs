@@ -11,6 +11,8 @@ import { useCameraTour } from "./useCameraTour.mjs";
 export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEnd }) {
   const [activePresetId, setActivePresetId] = useState(OVERVIEW_PRESET_ID);
   const activePresetRef = useRef(activePresetId);
+  const [catGroup, setCatGroup] = useState(null);
+  const nextCat = useRef(0);
   const { flyTo } = useFlyTo({ controlsRef, getScene });
 
   useEffect(() => {
@@ -27,6 +29,23 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
     stopTour();
     goToPreset(preset);
   }, [goToPreset, stopTour]);
+
+  const visitNextCat = useCallback(() => {
+    if (!catGroup?.children.length) return;
+    const index = nextCat.current % catGroup.children.length;
+    const cat = catGroup.children[index];
+    const target = cat.getWorldPosition(cat.position.clone());
+    target.y += .23;
+    const yaw = cat.userData.catViewYaw;
+    const position = [target.x + 2.9*Math.sin(yaw), target.y + 1.15, target.z + 2.9*Math.cos(yaw)];
+    const id = `cat:${cat.name}`;
+    stopTour();
+    if (flyTo({ id, target: target.toArray(), position })) {
+      nextCat.current = index + 1;
+      activePresetRef.current = id;
+      setActivePresetId(id);
+    }
+  }, [catGroup, flyTo, stopTour]);
 
   // 건물(들)의 경계 상자 가운데로 날아간다. 장면에서 그 노드를 못 찾으면 전체 시점 좌표를 쓴다.
   const flyToFocus = useCallback((id, focus, offset) => {
@@ -54,7 +73,10 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   // (연속 제스처와 비행만 낮춘다). 카메라가 시점에서 벗어나므로 눌린 표시와 투어는 풀린다.
   const handleOrbitStart = useCallback((event) => {
     if (!isCameraStepEvent(event)) onOrbitStart(event);
-    if (isFlyToEvent(event)) return;
+    if (isFlyToEvent(event)) {
+      setActivePresetId(id => id?.startsWith("cat:") ? null : id);
+      return;
+    }
     stopTour();
     setActivePresetId(null);
   }, [onOrbitStart, stopTour]);
@@ -63,6 +85,7 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   }, [onOrbitEnd]);
 
   return {
+    setCatGroup, visitNextCat: catGroup ? visitNextCat : null,
     controlsRef, activePresetId, activePresetRef, selectPreset, goHome, flyToBuilding, flyToBuildings, flyToView, touring, toggleTour, stopTour,
     handleOrbitStart, handleOrbitEnd,
   };

@@ -101,8 +101,10 @@ export function useMainBuildingFlow({ selection, popup, panel, activePresetRef, 
   }, [openD4Section, popup.clear, selectBuilding, showMicroclimate]);
 
   const handleD4Enter = useCallback(() => {
+    // A reduced-motion cat visit can reach D4 before the canvas receives its next props.
+    if (activePresetRef.current?.startsWith("cat:")) return;
     if (buildingViewMode === "campus") openD4Section();
-  }, [buildingViewMode, openD4Section]);
+  }, [activePresetRef, buildingViewMode, openD4Section]);
 
   // 카메라가 건물에 가까이 가면(자유 줌·궤도) 그 건물을 고른다(패널과 탭은 그대로, 레일에 건물 탭이 나타난다). 현황·건물 탭에서만 그렇게 하고,
   // 시점 버튼으로 간 자리나 사용자가 직접 고른 건물이 있는 동안에는 열거나 닫지 않는다. 모든 건물에서 멀어지면 닫는다.
