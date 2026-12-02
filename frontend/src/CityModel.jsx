@@ -58,6 +58,8 @@ import { clipPolygonAhead } from "./render/clipPolygon.mjs";
 import { POINTER_EXCLUDED_LAYER } from "./render/canvasLifecycle.mjs";
 import { CampusGrass } from "./render/CampusGrass";
 import { E2Worksite } from "./render/E2Worksite";
+import { PavilionStudent } from "./render/PavilionStudent";
+import { D4Walkway } from "./render/D4Walkway";
 import { MedPromo } from "./render/MedPromo";
 import { ModelEditorScene } from "./editor/ModelEditorScene";
 import { modelEditStore } from "./editor/modelEditsApi.mjs";
@@ -793,6 +795,7 @@ export function CityModel({
 
   // 라벨 이름·계층·구역은 레지스트리 한 곳에서 온다. 위치는 재중심화 전 모델 좌표다(정문 구역만 장면 좌표라 되돌린다).
   const anchorById = useMemo(() => new Map(labelAnchors.map((anchor) => [anchor.elementId, anchor])), [labelAnchors]);
+  const pavilion = useMemo(() => scene.getObjectByName("OC0078"), [scene]);
   const labelRegistry = useMemo(
     () => buildLabelRegistry({ elements: commonElements.elements, anchors: labelAnchors, presets: CAMERA_PRESETS }),
     [labelAnchors],
@@ -1105,11 +1108,15 @@ export function CityModel({
 
       if (onD4Enter) {
         const isInside = isInsideD4Ref.current;
-        const nextIsInside = d4Distance < D4_ENTER_DISTANCE;
+        const viewingPavilion = pavilion && controls && Math.hypot(
+          controls.target.x + center.x - pavilion.position.x,
+          controls.target.z + center.z - pavilion.position.z,
+        ) < 5;
+        const nextIsInside = !viewingPavilion && d4Distance < D4_ENTER_DISTANCE;
         if (nextIsInside && !isInside) {
           isInsideD4Ref.current = true;
           if (!autoOpenBlocked) onD4Enter();
-        } else if (!nextIsInside && isInside && d4Distance > D4_ENTER_DISTANCE * 1.3) {
+        } else if (!nextIsInside && isInside && (viewingPavilion || d4Distance > D4_ENTER_DISTANCE * 1.3)) {
           // 다시 트리거될 수 있도록, 확실히 멀어졌을 때만 "안에 있음" 상태를 푼다.
           isInsideD4Ref.current = false;
         }
@@ -1280,10 +1287,10 @@ export function CityModel({
     const target = point.toArray();
     const controls = controlsRef?.current;
     let view;
-    if (kind === "front") view = { position: [point.x, point.y + 35, point.z + 90], target };
+    if (kind === "event") view = { position: [point.x, point.y + 35, point.z + 90], target };
     else if (kind === "nearby" && controls) view = { target, position: camera.position.clone().sub(controls.target).multiplyScalar(.85).add(point).toArray() };
     else view = focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
-    const flown = flyFocus({ id: "focus", buildingFocus: kind === "building", ...view }, {
+    const flown = flyFocus({ id: "focus", ...view }, {
       onFinish: () => { focusFlightRef.current = false; },
       onCancel: () => { focusFlightRef.current = false; },
     });
@@ -1469,9 +1476,11 @@ export function CityModel({
         />
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && pavilion && <PavilionStudent pavilion={pavilion} obscured={labelsHidden} onPointerUp={handleNearbyClick} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <D4Walkway scene={scene} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
       {!editing && !labelsHidden && !presentation && (
-        <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "front")} />
+        <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "event")} />
       )}
       </group>
       <ModelEditorScene scene={scene} controlsRef={controlsRef} />
