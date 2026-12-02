@@ -78,6 +78,20 @@ export function addArray(state) {
   return { ...checkedState(state, arrays), selectedArrayId: id };
 }
 
+// 자동 배치: 기존 배열을 모두 내려놓는다(저장 전이라 되돌리기 한 번으로 복구된다).
+export function clearArrays(state) {
+  const previous = state.committedArrays;
+  return { ...state, committedArrays: [], previewArrays: [], selectedArrayId: null, undoArrays: clone(previous), violations: [], canSave: false };
+}
+
+// 자동 배치의 한 단계: 규칙을 지키는 다음 후보 자리에 배열 하나를 더한다. 더 놓을 자리가 없으면 null이다.
+// 되돌리기는 자동 배치 전 배치(undoBase)를 가리키게 둔다.
+export function placeNextArray(state, undoBase = state.undoArrays) {
+  const next = addArray(state);
+  if (next.violations.length || next.committedArrays.length === state.committedArrays.length) return null;
+  return { ...next, undoArrays: undoBase ? clone(undoBase) : next.undoArrays };
+}
+
 export function updateSelectedArray(state, changes) {
   if (!state.selectedArrayId) return state;
   const matchingZone = changes.originMeters

@@ -28,8 +28,6 @@ import { BuildingEmptyState } from "../panel/BuildingEmptyState";
 import { DASHBOARD_TABS, DEFAULT_TAB } from "../panel/DashboardPanel";
 import { DashboardShell, shellInsetRight, useSettledOpen } from "../panel/DashboardShell";
 import { MoreMenu } from "../panel/MoreMenu";
-import { OperatorConsole } from "../operator/OperatorConsole.jsx";
-import { operatorEnabled } from "../operator/operatorClient.mjs";
 import { SelectionInspector } from "../panel/SelectionInspector";
 import { StatusTab } from "../panel/StatusTab";
 import { usePanelState } from "../panel/usePanelState.mjs";
@@ -43,6 +41,7 @@ import { accountLabel, useSession } from "../auth/useSession.mjs";
 import { assistantContext, applyAssistantAction } from "../assistant/assistantActions.mjs";
 import { useAssistant } from "../assistant/useAssistant.mjs";
 import { AssistantDock } from "../assistant/AssistantDock.jsx";
+import { useScreenCommands } from "../live/screenCommands.mjs";
 
 const D4SectionExperience = lazy(() => import("../vworld/D4SectionExperience").then((module) => ({ default: module.D4SectionExperience })));
 const ROOT_CLASS = "dashboard-root relative h-dvh w-screen overflow-clip bg-canvas text-ink";
@@ -50,6 +49,7 @@ const D4_PRESET = CAMERA_PRESETS.find((preset) => preset.id === D4_PRESET_ID);
 // 학생 화면은 건물·현황·도우미를 제공한다. 도우미의 쓰기 권한은 서버에서 검사한다.
 export const STUDENT_TABS = Object.freeze(DASHBOARD_TABS.filter((tab) => tab.value === "building" || tab.value === "status"));
 const isStudentTab = (value) => STUDENT_TABS.some((tab) => tab.value === value);
+const STUDENT_TAB_VALUES = Object.freeze(STUDENT_TABS.map((tab) => tab.value));
 // 학생 화면은 설치 계획을 읽지 않는다. 피드 집계(useFeedStatus)에는 빈 목록을 넘긴다.
 const NO_PLANS = Object.freeze({ status: "ready", plans: [], retry() {} });
 const noop = () => {};
@@ -139,6 +139,10 @@ export default function AppStudent() {
     if (viewportMode === "phone" && (entry.elementId === "BLD_C1" || entry.displayName?.endsWith(" · 공사 중"))) panelState.setDetent("peek");
     camera.flyToBuilding(entry.elementId);
   };
+  // 조작 대시보드의 원격 명령. 에너지 탭이 없으므로 옥상 편집기 명령은 무시한다.
+  useScreenCommands({
+    tabs: STUDENT_TAB_VALUES, isCampus, camera, flow, panelState, setActiveTab, pickBuilding: handleSearchPick, closeOverlays: noop,
+  });
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = isCampus && selection.selectedId ? (
     <SelectionInspector
@@ -164,14 +168,10 @@ export default function AppStudent() {
         mode={viewportMode}
         insetRight={mapInsetRight}
         moreMenu={(
-          <>
-            {/* 조작 권한은 화면 역할이 아니라 조작 키로 정한다: 키가 든 Mac 빌드면 학생 화면에도 조작 대시보드를 둔다. */}
-            {operatorEnabled && viewportMode !== "phone" && <OperatorConsole />}
-            <MoreMenu
-              mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode}
-              accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
-            />
-          </>
+          <MoreMenu
+            mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode}
+            accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
+          />
         )}
         camera={camera}
         clock={clock}
