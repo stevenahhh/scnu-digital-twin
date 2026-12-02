@@ -12,6 +12,8 @@ admin account is not enough: the public build hands out guest admin tokens.
   up by the first accepted visitor. The operator key never leaves the operator's Mac.
 - ``/live/events``: Server-Sent Events to every open dashboard (public). A new visitor is
   broadcast as ``guestbook.enter`` without the student id; a removal broadcasts nothing.
+- ``/live/command``: a remote UI command (``REMOTE_COMMANDS``) for every open dashboard, sent as
+  ``ui.command``; each screen runs the handler it registered for that kind (frontend/src/live/remoteCommands.mjs).
 - ``/live/ping`` -> ``ping`` event -> each dashboard answers ``POST /live/ack``;
   ``/live/status`` shows the connected viewers and the acks with their round-trip time.
 
@@ -49,6 +51,12 @@ KEPT_PINGS = 8
 _CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _STUDENT_ID = re.compile(r"^\d{8,10}$")
 FORM_TTL_S = 300
+# Remote UI commands the operator may send to the public screens. Each kind has a handler on the screen side.
+REMOTE_COMMANDS = frozenset({
+    "assistant.open", "assistant.close", "assistant.ask",
+    "camera.preset", "panel.tab", "building.select", "energy.rooftop", "screen.reset",
+})
+COMMAND_ARGS_MAX_BYTES = 2000
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS guestbook (
@@ -247,6 +255,32 @@ async def live_ack(body: AckIn) -> Response:
     if not BROKER.ack(body.ping_id, body.client_id):
         raise HTTPException(404, {"code": "unknown_ping", "message_ko": "알 수 없는 연결 확인 요청입니다"})
     return Response(status_code=204)
+
+
+class CommandIn(BaseModel):
+    kind: str
+    args: dict = Field(default_factory=dict)
+
+    @field_validator("kind")
+    @classmethod
+    def _known(cls, value: str) -> str:
+        if value not in REMOTE_COMMANDS:
+            raise ValueError("unknown command")
+        return value
+
+    @field_validator("args")
+    @classmethod
+    def _small(cls, value: dict) -> dict:
+        if len(json.dumps(value, ensure_ascii=False).encode()) > COMMAND_ARGS_MAX_BYTES:
+            raise ValueError("command arguments are too large")
+        return value
+
+
+@router.post("/live/command", dependencies=[Depends(require_operator)])
+async def live_command(body: CommandIn) -> dict:
+    command_id = secrets.token_urlsafe(9)
+    viewers = BROKER.publish("ui.command", {"command_id": command_id, "kind": body.kind, "args": body.args})
+    return {"command_id": command_id, "viewers": viewers}
 
 
 @router.post("/live/ping", dependencies=[Depends(require_operator)])

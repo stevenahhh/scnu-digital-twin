@@ -8,6 +8,7 @@ import { VISITOR_CHARACTERS, pickVisitorCharacter } from "./visitorCharacters.mj
 import { entranceQueue } from "./entranceQueue.mjs";
 import { createVisitorClient } from "./visitorClient.mjs";
 import { createVisitorFormStore } from "./visitorFormStore.mjs";
+import { createRemoteCommandRegistry } from "../live/remoteCommands.mjs";
 
 const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -187,4 +188,38 @@ test("visitor input is normalised like the server and every field is checked", (
   const bad = validateVisitor({ student_id: "12ab", grade: "", name: "", gender: "" });
   assert.equal(bad.ok, false);
   assert.deepEqual(Object.keys(bad.errors).sort(), ["gender", "grade", "name", "student_id"]);
+});
+
+
+test("remote commands run the handler registered for their kind, and an unknown or failing one reports why", () => {
+  const registry = createRemoteCommandRegistry();
+  const seen = [];
+  const off = registry.register("assistant.ask", (args) => seen.push(args.text));
+  assert.deepEqual(registry.run({ kind: "assistant.ask", args: { text: "안녕" } }), { ok: true });
+  assert.deepEqual(seen, ["안녕"]);
+  assert.deepEqual(registry.run({ kind: "camera.preset", args: {} }), { ok: false, reason: "unhandled" });
+  registry.register("panel.tab", () => { throw new Error("no such tab"); });
+  assert.deepEqual(registry.run({ kind: "panel.tab", args: { tab: "x" } }), { ok: false, reason: "no such tab" });
+  off();
+  assert.equal(registry.run({ kind: "assistant.ask", args: {} }).reason, "unhandled");
+});
+
+test("the live connection hands each remote command over once", () => {
+  const commands = [];
+  createLiveConnection({ apiBase: "http://s", clientId: "v", EventSourceImpl: FakeEventSource, fetchImpl: async () => new Response(null), onCommand: (command) => commands.push(command.kind) });
+  const source = FakeEventSource.last;
+  const command = { command_id: "c1", kind: "assistant.open", args: {} };
+  source.emit("ui.command", command);
+  source.emit("ui.command", command);
+  source.emit("ui.command", { command_id: "c2", kind: "panel.tab", args: { tab: "energy" } });
+  assert.deepEqual(commands, ["assistant.open", "panel.tab"]);
+});
+
+test("the operator client sends remote commands with the operator key", async () => {
+  const calls = [];
+  const client = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async (url, init) => { calls.push({ url, ...init }); return json(200, { command_id: "c", viewers: 1 }); } });
+  await client.command("assistant.ask", { text: "날씨" });
+  assert.equal(calls[0].url, "http://s/live/command");
+  assert.equal(calls[0].headers["X-Operator-Key"], "k");
+  assert.deepEqual(JSON.parse(calls[0].body), { kind: "assistant.ask", args: { text: "날씨" } });
 });
