@@ -10,6 +10,8 @@ import { ASSISTANT_LOGIN_NOTICE } from "./assistantClient.mjs";
 import { CARD_TOKENS, cardDocument, splitAnswer } from "./assistantMarkdown.mjs";
 import { previewRoads } from "../restrictions/restrictionPreview.mjs";
 import { DOCK_KEY_STEP_PX, dockHeightBounds, resizeDockHeight } from "./dockResize.mjs";
+import { useRemoteCommand } from "../live/remoteCommands.mjs";
+import { typingFrames } from "../live/screenCommands.mjs";
 
 const FLAGS = [
   ["estimated", "추정", "estimate"],
@@ -39,6 +41,8 @@ const HEIGHTS = {
   desktop: { open: `${BAR_PX * 5}px`, max: "min(80vh, 860px)" },
   phone: { open: "62dvh", max: "88dvh" },
 };
+// 원격 질문(assistant.ask)을 입력창에 채우는 한 단계의 간격. 최대 24단계라 1초아량 보인 뒤 보낸다.
+const TYPE_STEP_MS = 45;
 
 // 관리자 확인 창. 한 응답의 변경이 여럿이면(items) 목록으로 보여 주고 한 번에 적용·취소한다.
 // 도로 통제가 있으면 지도가 그 도로들을 위에서 보여 주며 깜빡인다(useRestrictionPreviewSync).
@@ -222,6 +226,38 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
     open(true);
     void assistant.send(question);
   };
+
+  // 조작 대시보드의 원격 명령. 질문은 입력창에 글자가 채워지는 모습을 보인 뒤 평소의 전송 길(send)로 보낸다.
+  // 도우미를 쓸 수 없거나(로그인 없음) 답변 중이면 대화창만 열고 입력은 건드리지 않는다.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const typing = useRef(null);
+  const stopTyping = () => {
+    window.clearInterval(typing.current);
+    typing.current = null;
+  };
+  useEffect(() => stopTyping, []);
+  useRemoteCommand("assistant.open", () => open(true));
+  useRemoteCommand("assistant.close", () => {
+    stopTyping();
+    open(false);
+  });
+  useRemoteCommand("assistant.ask", ({ text }) => {
+    const question = typeof text === "string" ? text.trim() : "";
+    if (!question) throw new Error("assistant.ask needs text");
+    open(true);
+    setHistoryOpen(false);
+    if (busy || !assistant.available || typing.current) return;
+    const frames = typingFrames(question);
+    let index = 0;
+    typing.current = window.setInterval(() => {
+      setDraft(frames[index]);
+      index += 1;
+      if (index < frames.length) return;
+      stopTyping();
+      sendRef.current(question);
+    }, TYPE_STEP_MS);
+  });
 
   // 새 토큰이 들어오면 맨 아래를 따라간다. 사용자가 위로 올려 읽는 중이면 따라가지 않는다.
   const stick = useRef(true);
