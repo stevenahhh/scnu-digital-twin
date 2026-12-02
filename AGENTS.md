@@ -58,6 +58,7 @@ build outputs when mapping product code.
 | Building-to-building route | `backend/simulation/guide_network.py`, `frontend/src/navigation/` | `GET /api/simulation/route`; HUD `길찾기` card, route drawn in the scene; estimated |
 | Lane and sidewalk keeping | `backend/simulation/surface_keeper.py` | Clamps agents to road/walkable polygons per travel direction |
 | Road and building restrictions | `backend/simulation/restriction_manager.py`, `frontend/src/restrictions/` | `RD_*` closures reroute agents, `BLD_*` alerts; kept in memory |
+| Guestbook and operator console | `weather/api/guestbook.py`, `frontend/src/operator/`, `frontend/src/guestbook/`, `frontend/src/live/` | Operator Mac drives every open screen over SSE; `student_id` UNIQUE in SQLite; entrance scene uses Kenney CC0 characters in `frontend/public/characters/` |
 | Safety-report PoC | `TrafficSafety/` | Separate OCR/NLP/Streamlit PoC |
 
 ## CODE MAP
@@ -203,6 +204,17 @@ Auth (`common/campus_auth.py`, read by the weather and simulation processes):
   turns the guest buttons' endpoint off).
 - Seed accounts for the prototype: student `20239901`, admin `admin`. Passwords
   are exactly 8 characters.
+
+Guestbook and operator channel (`weather/api/guestbook.py`, weather process):
+
+- `SCNU_OPERATOR_KEY`: operator key the console sends as `X-Operator-Key`.
+  Unset turns `/guestbook`, `/live/ping` and `/live/status` off (503). An admin
+  account token is not accepted there, because the public build hands out guest
+  admin tokens. `/live/events` (SSE) and `/live/ack` are public.
+- `GUESTBOOK_DB` (default `weather/data/guestbook.sqlite3`, git-ignored).
+- The console appears only in a dev server started with
+  `frontend/.env.development.local` (git-ignored) holding `VITE_OPERATOR_KEY`
+  and `VITE_OPERATOR_API_URL`; tests and `vite build` never read that file.
 
 Harness (`backend/harness/config.py`, environment only; full list there):
 
