@@ -92,6 +92,7 @@ export const CampusCanvas = forwardRef(function CampusCanvas(
             restrictions={scene.restrictions}
             labelRegistry={flow.labelRegistry}
             activePresetId={camera.activePresetId}
+            onCatGroupChange={camera.setCatGroup}
             selectedElementId={flow.selectedElementId}
             selectionOutline={rendering.quality !== "low"}
             onLabelRegistry={flow.setLabelRegistry}

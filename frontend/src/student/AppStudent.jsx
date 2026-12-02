@@ -182,6 +182,7 @@ export default function AppStudent() {
         route={isCampus ? { registry: flow.labelRegistry, selectedId: selection.selectedId } : null}
         sheetDetent={viewportMode === "phone" ? (isCampus ? panelState.detent : "full") : null}
         medSiteSwitch
+        onLeaveInterior={isCampus ? undefined : flow.exitD4Section}
       />
       <CampusCanvas
         ref={mapLayerRef}
@@ -216,7 +217,7 @@ export default function AppStudent() {
         onPaneExit={flow.exitD4Section}
         pane={!isCampus && (
           <Suspense fallback={<div className="grid h-full place-items-center bg-surface-1"><Spinner label="D4 실내를 불러오는 중" /></div>}>
-            <D4SectionExperience buildingId="D4" onClose={flow.exitD4Section} />
+            <D4SectionExperience buildingId="D4" sceneDate={clock.sunDate} onClose={flow.exitD4Section} />
           </Suspense>
         )}
         tabs={STUDENT_TABS}

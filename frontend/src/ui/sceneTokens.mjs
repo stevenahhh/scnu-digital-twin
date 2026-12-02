@@ -53,7 +53,17 @@ export const ROOF_SCENE = Object.freeze({
 
 // D4 층·강의실 장면의 상자 색. 선택은 강조색(SELECTION_HEX), 나머지는 장면 전용 재질색이다.
 export const D4_SCENE = Object.freeze({
-  roomIdle: "#e4e7ec",
+  roomIdle: "#b96858",
   roomUtility: "#cbd0d8",
   floorIdle: "#c7cdd6",
+  terrace: "#5499ae",
+  lift: "#dbb24f",
+  slab: "#a6a8a6",
+  corridor: "#dcd7cb",
+  wall: "#eee8da",
+  rail: "#657b80",
+  glazing: "#90b3bd",
+  desk: "#d7b98d",
+  seat: "#496665",
+  equipment: "#273d46",
 });

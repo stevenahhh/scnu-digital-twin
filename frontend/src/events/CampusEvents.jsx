@@ -3,19 +3,19 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box3, Shape, Vector3 } from "three";
 import "./campusEvents.css";
+import { campusEventDay, imagineerExhibition } from "./imagineerExhibition.mjs";
 
 const asset = (file) => `${import.meta.env.BASE_URL}events/${file}.webp`;
 const notice = (id) => `https://www.scnu.ac.kr/museum/na/ntt/selectNttInfo.do?mi=2769&nttSn=${id}`;
 const venues = [
   { id: "D4", node: "BLD_D4", events: [
-    { title: "인공지능공학부 이매지니어 프로젝트 결과 전시회", place: "D4 실험실 1층", from: "2026-12-02", until: "2026-12-03", poster: asset("imagineer"), href: asset("imagineer") },
+    imagineerExhibition,
   ] },
   { id: "B1", node: "BLD_SCNU_B1", events: [
     { title: "묵향, 순천의 시간을 담다", place: "박물관 1층 로비", from: "2026-11-23", until: "2026-12-12", poster: asset("ink"), href: notice("281324804") },
     { title: "고흥 분청사기, 오늘을 빚다", place: "박물관 1층 디지털갤러리", from: "2026-11-09", until: "2026-12-04", poster: asset("ceramic"), href: notice("281324805") },
   ] },
 ];
-const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 const star = new Shape();
 for (let i = 0; i < 10; i++) {
   const angle = Math.PI / 2 + i * Math.PI / 5;
@@ -123,7 +123,7 @@ export function CampusEvents({ scene, anchors, date, flyToFocus }) {
       return [point.x, bounds.max.y + 6, point.z];
     });
   }, [scene, anchors]);
-  const day = calendar.format(date ?? new Date());
+  const day = campusEventDay(date ?? undefined);
   return venues.map((venue, i) => {
     const events = venue.events.filter(event => event.from <= day && day <= event.until);
     if (!positions[i] || !events.length) return null;

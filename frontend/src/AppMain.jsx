@@ -218,6 +218,7 @@ function Dashboard() {
         route={isCampus ? { registry: flow.labelRegistry, selectedId: selection.selectedId } : null}
         sheetDetent={viewportMode === "phone" ? (isCampus ? panelState.detent : "full") : null}
         medSiteSwitch
+        onLeaveInterior={isCampus ? undefined : flow.exitD4Section}
       />
       <CampusCanvas
         ref={mapLayerRef}
@@ -257,6 +258,7 @@ function Dashboard() {
         onPaneExit={flow.exitD4Section}
         pane={!isCampus && (
           <MainD4Pane
+            sceneDate={clock.sunDate}
             flow={flow} selection={selection} plans={plans} camera={camera} phone={viewportMode === "phone"}
           />
         )}
