@@ -30,6 +30,8 @@ _DEFAULT_KEY_FILE = _REPO_ROOT / ".scnu-auth-secret"
 _PBKDF2_ITERATIONS = 200_000
 _PUBLIC_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _LOGIN_PATHS = frozenset({"/auth/login", "/auth/guest"})
+# Operator channel (weather/api/guestbook.py): its routes check X-Operator-Key themselves, and /live/ack is public.
+_OWN_AUTH_PREFIXES = ("/guestbook", "/live/")
 
 LOGIN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다"
 LOGIN_REQUIRED = "로그인이 필요합니다"
@@ -157,6 +159,8 @@ def require_admin_for_writes(connection: HTTPConnection) -> None:
     if connection.scope["type"] != "http":
         return
     if connection.scope["method"] in _PUBLIC_METHODS or connection.url.path in _LOGIN_PATHS:
+        return
+    if connection.url.path.startswith(_OWN_AUTH_PREFIXES):
         return
     if current_account(connection).role != "admin":
         raise HTTPException(status_code=403, detail=ADMIN_REQUIRED)

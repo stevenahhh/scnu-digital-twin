@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createOperatorClient, OperatorError } from "../operator/operatorClient.mjs";
+import { createLiveConnection } from "../live/liveEvents.mjs";
+import { ENTRANCE_MS, entrancePath, entranceFrame, liftedView } from "./entrance.mjs";
+import { normalizeStudentId, validateVisitor } from "./visitorForm.mjs";
+import { VISITOR_CHARACTERS, pickVisitorCharacter } from "./visitorCharacters.mjs";
+import { entranceQueue } from "./entranceQueue.mjs";
+
+const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+test("the operator client signs every request with the operator key", async () => {
+  const calls = [];
+  const client = createOperatorClient({
+    apiBase: "http://server.test", operatorKey: "k-123",
+    fetchImpl: async (url, init) => { calls.push({ url, ...init }); return url.endsWith("/guestbook") && init.method === "GET" ? json(200, { entries: [] }) : json(200, { ok: true }); },
+  });
+  await client.list();
+  await client.add({ student_id: "20239901", grade: 3, name: "김순천", gender: "female" });
+  await client.ping();
+  await client.status();
+  assert.deepEqual(calls.map((c) => [c.method, c.url]), [
+    ["GET", "http://server.test/guestbook"], ["POST", "http://server.test/guestbook"],
+    ["POST", "http://server.test/live/ping"], ["GET", "http://server.test/live/status"],
+  ]);
+  assert.ok(calls.every((c) => c.headers["X-Operator-Key"] === "k-123"));
+  assert.deepEqual(JSON.parse(calls[1].body), { student_id: "20239901", grade: 3, name: "김순천", gender: "female" });
+});
+
+test("server refusals keep their code and Korean message; an unreachable server says so", async () => {
+  const refused = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async () => json(409, { detail: { code: "duplicate_student", message_ko: "이미 방명록에 있는 학번입니다" } }) });
+  await assert.rejects(refused.add({}), (error) => error instanceof OperatorError && error.code === "duplicate_student" && error.message === "이미 방명록에 있는 학번입니다");
+  const down = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
+  await assert.rejects(down.status(), (error) => error.code === "unreachable" && /서버에 연결할 수 없습니다/.test(error.message));
+  const removed = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async (url, init) => { assert.equal(init.method, "DELETE"); assert.equal(url, "http://s/guestbook/7"); return new Response(null, { status: 204 }); } });
+  assert.equal(await removed.remove(7), undefined);
+});
+
+class FakeEventSource {
+  static last = null;
+  constructor(url) { this.url = url; this.listeners = {}; this.closed = false; FakeEventSource.last = this; }
+  addEventListener(type, handler) { this.listeners[type] = handler; }
+  emit(type, data) { this.listeners[type]?.({ data: JSON.stringify(data) }); }
+  close() { this.closed = true; }
+}
+
+test("the live connection acknowledges pings and plays each entrance once", async () => {
+  const acks = [];
+  const entered = [];
+  const states = [];
+  const live = createLiveConnection({
+    apiBase: "http://server.test", clientId: "viewer-abc", EventSourceImpl: FakeEventSource,
+    fetchImpl: async (url, init) => { acks.push({ url, body: JSON.parse(init.body) }); return new Response(null, { status: 204 }); },
+    onEnter: (event) => entered.push(event.entry_id), onState: (state) => states.push(state),
+  });
+  const source = FakeEventSource.last;
+  assert.equal(source.url, "http://server.test/live/events?client_id=viewer-abc");
+  source.listeners.open?.();
+  source.emit("hello", { client_id: "viewer-abc", viewers: 1 });
+  source.emit("ping", { ping_id: "p1" });
+  await Promise.resolve();
+  assert.deepEqual(acks, [{ url: "http://server.test/live/ack", body: { ping_id: "p1", client_id: "viewer-abc" } }]);
+  const enter = { event_id: "e1", entry_id: 4, name: "김순천", gender: "female", seed: 9 };
+  source.emit("guestbook.enter", enter);
+  source.emit("guestbook.enter", enter);
+  assert.deepEqual(entered, [4]);
+  assert.equal(states.at(-1), "open");
+  live.close();
+  assert.equal(source.closed, true);
+});
+
+test("the entrance walks along the walkway to the door in five seconds and then disappears", () => {
+  const path = entrancePath({ x: 16.83, z: 19.62 }, { x: 16.83, z: 0 }, 11);
+  assert.ok(Math.abs(Math.hypot(path.start.x - path.door.x, path.start.z - path.door.z) - 11) < 1e-9);
+  // the start lies on the walkway side of the door and the walker ends a step inside the building
+  assert.ok(path.start.z < path.door.z && path.inside.z > path.door.z);
+  assert.equal(ENTRANCE_MS, 5000);
+  const first = entranceFrame(path, 0);
+  const middle = entranceFrame(path, 2000);
+  const last = entranceFrame(path, ENTRANCE_MS);
+  assert.deepEqual([first.x, first.z], [path.start.x, path.start.z]);
+  assert.ok(Math.hypot(middle.x - path.door.x, middle.z - path.door.z) < Math.hypot(first.x - path.door.x, first.z - path.door.z));
+  assert.equal(first.opacity, 1);
+  assert.equal(last.opacity, 0);
+  assert.equal(last.done, true);
+  assert.equal(entranceFrame(path, 4000).done, false);
+  // the walker faces the door the whole way
+  assert.ok(Math.abs(first.heading - middle.heading) < 1e-9);
+});
+
+test("the visitor character follows only the gender, and the seed picks the same one on every screen", () => {
+  assert.equal(VISITOR_CHARACTERS.male.length, 7);
+  assert.equal(VISITOR_CHARACTERS.female.length, 5);
+  for (let seed = 0; seed < 40; seed += 1) {
+    assert.ok(VISITOR_CHARACTERS.male.includes(pickVisitorCharacter("male", seed)));
+    assert.ok(VISITOR_CHARACTERS.female.includes(pickVisitorCharacter("female", seed)));
+    assert.equal(pickVisitorCharacter("female", seed), pickVisitorCharacter("female", seed));
+  }
+  const used = new Set(Array.from({ length: 60 }, (_, seed) => pickVisitorCharacter("male", seed * 7919)));
+  assert.equal(used.size, 7, "every male character can appear");
+  assert.match(pickVisitorCharacter("female", 3), /^\/characters\/character-female-[b-f]\.glb$/);
+});
+
+test("an operator request that never answers ends as a timeout instead of hanging", async () => {
+  const hung = createOperatorClient({ apiBase: "http://s", operatorKey: "k", timeoutMs: 5, fetchImpl: (url, init) => new Promise((resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(init.signal.reason));
+  }) });
+  await assert.rejects(hung.add({}), (error) => error instanceof OperatorError && error.code === "timeout");
+});
+
+test("finishing an entrance twice never skips the next visitor, and hidden tabs queue nothing", () => {
+  entranceQueue.reset();
+  assert.equal(entranceQueue.push({ event_id: "a" }, false), false);
+  entranceQueue.push({ event_id: "a" }, true);
+  entranceQueue.push({ event_id: "b" }, true);
+  entranceQueue.finish("a");
+  entranceQueue.finish("a");
+  assert.equal(entranceQueue.current().event_id, "b");
+  entranceQueue.finish("b");
+  assert.equal(entranceQueue.current(), null);
+});
+
+test("the camera rises before it travels when leaving the building and descends last when arriving", () => {
+  const low = { position: [0, 10, 0], target: [0, 0, 0] };
+  const high = { position: [100, 200, 100], target: [0, 0, 0] };
+  const leaving = liftedView(low, high, 0.25);
+  const arriving = liftedView(high, low, 0.75);
+  const share = (view, from, to, axis) => (view.position[axis] - from.position[axis]) / (to.position[axis] - from.position[axis]);
+  // leaving: height is ahead of the horizontal move; arriving: height lags behind it
+  assert.ok(share(leaving, low, high, 1) > share(leaving, low, high, 0) + 0.2);
+  assert.ok(share(arriving, high, low, 1) < share(arriving, high, low, 0) - 0.2);
+  assert.deepEqual(liftedView(low, high, 0), low);
+  assert.deepEqual(liftedView(low, high, 1), high);
+});
+
+test("visitor input is normalised like the server and every field is checked", () => {
+  assert.equal(normalizeStudentId(" ２０２３-9901 "), "20239901");
+  const ok = validateVisitor({ student_id: "2023 9901", grade: "3", name: "  김  순천 ", gender: "female" });
+  assert.deepEqual(ok, { ok: true, value: { student_id: "20239901", grade: 3, name: "김 순천", gender: "female" } });
+  const bad = validateVisitor({ student_id: "12ab", grade: "", name: "", gender: "" });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["gender", "grade", "name", "student_id"]);
+});

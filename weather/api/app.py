@@ -90,7 +90,7 @@ app.add_middleware(
     ),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept", "Authorization"],
+    allow_headers=["Content-Type", "Accept", "Authorization", "X-Operator-Key"],
 )
 
 
@@ -695,10 +695,12 @@ def get_environment_element_timeline(element_id: str):
 from weather.api.auth import router as auth_router
 from weather.api.energy import router as energy_router
 from weather.api.model_edits import router as model_edits_router
+from weather.api.guestbook import router as guestbook_router
 
 app.include_router(auth_router)
 app.include_router(energy_router)
 app.include_router(model_edits_router)
+app.include_router(guestbook_router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -17,6 +17,11 @@ import { CampusTrafficSimulation } from "../simulation";
 import { campusLoad } from "../loading/campusLoad.mjs";
 import { MedSiteScene } from "../medSite/MedSiteScene";
 import { useMedSiteActive } from "../medSite/medSiteView.mjs";
+import { useLiveEvents } from "../live/liveEvents.mjs";
+import { entranceQueue } from "../guestbook/entranceQueue.mjs";
+
+// 조작 대시보드의 명령 통로는 장면이 의대 부지로 바뀌어도 끊지 않는다(연결 확인의 열린 화면 수에서 빠지지 않게).
+const queueEntrance = (visit) => entranceQueue.push(visit);
 
 // 모델 응답이 멈췄을 때 다시 시도: 캐시된 요청을 지우면, attempt로 다시 마운트된 Suspense가 GLB를 새로 받는다(페이지는 새로 읽지 않는다).
 export function clearCampusModel() {
@@ -63,6 +68,7 @@ export const CampusScene = memo(function CampusScene({
   // 의대 예정 부지를 띄우는 동안에는 캠퍼스 모형과 교통 시뮬레이션을 내린다. 숨기기만 하면 보이지 않는 건물이 클릭을 받고
   // CityModel의 카메라 충돌 보정이 캠퍼스 지형을 기준으로 계속 실행된다.
   const medSite = useMedSiteActive();
+  useLiveEvents(queueEntrance);
   // 도로 통제 모드면 수직으로만 내려다본다(자유 카메라 키를 누르는 동안과 그 시점으로 날아가는 동안은 푼다)
   const polar = polarLimits(useTopDownMode(), TILT_LIMITS);
   usePolarLimitSpring(controlsRef, polar);
@@ -127,7 +133,7 @@ export const CampusScene = memo(function CampusScene({
           presentation={presentation}
           quality={quality}
         />
-        <CampusTrafficSimulation contactShadows={quality === "high"} restrictions={restrictions} labelRegistry={labelRegistry} labelsHidden={labelsHidden} />
+        <CampusTrafficSimulation contactShadows={quality === "high"} restrictions={restrictions} labelRegistry={labelRegistry} labelsHidden={labelsHidden} controlsRef={controlsRef} />
           </>
         )}
         <ShadowBaker sunKey={sunVector.join(",")} />

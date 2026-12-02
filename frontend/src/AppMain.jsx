@@ -43,6 +43,8 @@ import { useCampusRestrictions } from "./restrictions/useCampusRestrictions.mjs"
 import { useFeedStatus } from "./hooks/useFeedStatus.mjs";
 import { summarizeWeather } from "./panel/weatherSummary.mjs";
 import { sessionStore } from "./auth/session.mjs";
+import { OperatorConsole } from "./operator/OperatorConsole.jsx";
+import { operatorEnabled } from "./operator/operatorClient.mjs";
 import { accountLabel, useSession } from "./auth/useSession.mjs";
 import { ModelEditorPanel } from "./editor/ModelEditorPanel";
 import { modelEditStore } from "./editor/modelEditsApi.mjs";
@@ -183,10 +185,14 @@ function Dashboard() {
     />
   ) : null;
 
+  // 조작 대시보드는 조작 키와 서버 주소가 들어 있는 빌드(Mac의 frontend/.env.development.local: 개발 서버만 읽고 테스트·배포 빌드에는 들어가지 않는다)에서만 더보기 옆에 그린다.
   const moreMenu = (
-    <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} quality={qualitySetting}
-      themeMode={themeMode} onThemeChange={setThemeMode}
-      accountLabel={session && accountLabel(session.account)} onLogout={session && sessionStore.logout} />
+    <>
+      {operatorEnabled && viewportMode !== "phone" && <OperatorConsole />}
+      <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} quality={qualitySetting}
+        themeMode={themeMode} onThemeChange={setThemeMode}
+        accountLabel={session && accountLabel(session.account)} onLogout={session && sessionStore.logout} />
+    </>
   );
 
   // 루트는 overflow: clip으로 자른다. hidden은 스크롤 컨테이너라서 Tab 포커스가 화면 밖 요소로 가면 대시보드가 밀려 남는다.
