@@ -52,6 +52,7 @@ export function autoShortName(displayName) {
 
 // 묶음(group) 하나를 칩 하나로 접을 때의 이름.
 export function clusterLabelFor(group, count, displayName = group) {
+  if (group === "인문예술대학") return "E8 인문예술대학";
   return group === DORMITORY_GROUP ? `학생생활관 ${count}동` : `${displayName} ${count}곳`;
 }
 

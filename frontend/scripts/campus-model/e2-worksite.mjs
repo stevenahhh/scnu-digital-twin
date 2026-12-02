@@ -6,6 +6,7 @@ import { Euler, Quaternion } from "three";
 import { GlbBuilder } from "./lib/glb.mjs";
 import { Kit, rgb } from "./lib/solids.mjs";
 import { addLibraryWorksite } from "./library-worksite.mjs";
+import { addHillsideGarden } from "./hillside-garden.mjs";
 import { ball, box, limb, part, soft } from "./lib/toyParts.mjs";
 import { signLetters } from "./lib/signLetters.mjs";
 import { metres } from "./lib/frame.mjs";
@@ -108,4 +109,5 @@ const beats=[[0,-.34],[.23,-.56],[.41,-.64],[.52,0],[.56,0],[.67,-.44],[.76,-.54
   output:glb.addAccessor(Float32Array.from(beats.flatMap(([,angle])=>rotation(angle,0,0).toArray())),"VEC4",{target:null}),interpolation:"LINEAR"
 }],channels:[{sampler:0,target:{node:shoulder,path:"rotation"}}]});
 addLibraryWorksite(glb, node, ground);
+addHillsideGarden(glb, node, ground);
 writeFileSync(output,glb.toBuffer());
