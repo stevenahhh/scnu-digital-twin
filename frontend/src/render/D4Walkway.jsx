@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { BufferGeometry, CanvasTexture, Float32BufferAttribute, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from "three";
 import { loadHeightfield, sampleHeight } from "../terrain/heightfield.mjs";
+import { buildD4Bench } from "./d4Bench.mjs";
 
 // Model-frame corner of the south wing at the passage. Along follows the facade
 // toward the north wing; across is positive toward the plaza.
@@ -74,7 +75,9 @@ function pavement(field, alongStart, alongEnd, inner, outer) {
   return g;
 }
 
-export function D4Walkway({scene}) {
+const noRaycast = () => null;
+
+export function D4Walkway({scene,onPointerUp}) {
   const [surfaces,setSurfaces]=useState(null);
   const invalidate=useThree(state=>state.invalidate);
   useEffect(()=>{
@@ -114,11 +117,21 @@ export function D4Walkway({scene}) {
         polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8});
       materials.push(paint);
       paths.push([bay,paint]);
-      restore.push(()=>{for(const [g] of paths)g.dispose();for(const m of materials){m.map.dispose();m.dispose();}});
+      const benchMaterial = new MeshStandardMaterial({vertexColors:true,roughness:.84});
+      materials.push(benchMaterial);
+      for (const [name,along] of [["D4 실험동 앞 벤치",-12.8],["D4 교수동 앞 벤치",21]]) {
+        const [x,z] = point(along,.77);
+        const geometry = buildD4Bench();
+        geometry.rotateY(Math.PI/2-angle).translate(x,sampleHeight(field,x,z)+.018,z);
+        paths.push([geometry,benchMaterial,name]);
+      }
+      restore.push(()=>{for(const [g] of paths)g.dispose();for(const m of materials){m.map?.dispose();m.dispose();}});
       setSurfaces(paths);
       invalidate();
     });
     return ()=>{active=false;for(const undo of restore)undo();};
   },[scene,invalidate]);
-  return surfaces?.map(([geometry,material],i)=><mesh key={i} geometry={geometry} material={material} receiveShadow raycast={()=>null} dispose={null}/>) ?? null;
+  return surfaces?.map(([geometry,material,name],i)=><mesh key={name ?? i} name={name}
+    geometry={geometry} material={material} receiveShadow castShadow={Boolean(name)}
+    raycast={name ? undefined : noRaycast} onPointerUp={name ? onPointerUp : undefined} dispose={null}/>) ?? null;
 }
