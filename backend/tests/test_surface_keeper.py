@@ -56,11 +56,34 @@ def test_unknown_agent_types_are_not_clamped():
     assert keeper(rect(0, -0.5, 100, 0.5)).clamp("scooter", 50, 0, 0.0, 1.0, -2.0) == -2.0
 
 
-def two_way_road_graph():
+def test_car_body_keeps_clear_of_the_diagonal_kerb_on_the_rd046_turn():
+    import math
+    from pathlib import Path
+    from simulation.mobility_graph import RouteStep
+    from simulation.runtime_network import load_polygon_indexes, load_runtime_graph
+
+    data = Path(__file__).resolve().parents[1] / "simulation" / "data"
+    graph = MobilityGraph(load_runtime_graph(data)[0])
+    walks, roads = load_polygon_indexes(data)
+    graph.surface_keeper = SurfaceKeeper(PolygonIndex.merge(walks, roads))
+    turn = [graph.edges[key] for key in ("EDGE_ROAD_0114", "EDGE_ROAD_0282")]
+    path = graph.build_path(("origin", "exit"), "car", turn[0].source,
+                            [RouteStep(edge.source, edge.target, edge, False) for edge in turn])
+    for progress in range(31, 47):
+        x, z, heading, _ = graph.pose(path, progress * .5, "car", 4.5)
+        sn, cs = math.sin(math.radians(heading)), math.cos(math.radians(heading))
+        for fore in (-2.25, 2.25):
+            for side in (-.9, .9):
+                corner = x + fore * sn + side * cs, z + fore * cs - side * sn
+                assert roads.classify(*corner) in {"road", "lot", "crossing", "crossing_estimated"}
+
+
+def two_way_road_graph(cap=2.7, width=8.0, lanes=2):
     nodes = [{"id": "A", "x": 0, "z": 0}, {"id": "B", "x": 100, "z": 0}]
     pois = [{"poi_id": "PA", "node_id": "A", "allowed_types": ["car"]}, {"poi_id": "PB", "node_id": "B", "allowed_types": ["car"]}]
     edges = [{"id": "E", "from": "A", "to": "B", "kind": "allowed_road", "allowed_types": ["car"], "coordinates": [[0, 0], [100, 0]],
-              "bidirectional": True, "derived": False, "width_m": 8.0, "lanes": 2, "lane_offset_cap_m": 2.7}]
+              "bidirectional": True, "derived": False, "width_m": width, "lanes": lanes,
+              "lanes_source": "assumed" if lanes == 0 else "surveyed", "lane_offset_cap_m": cap}]
     return MobilityGraph({"metadata": {}, "nodes": nodes, "pois": pois, "edges": edges})
 
 
@@ -79,6 +102,35 @@ def test_interpolate_without_a_keeper_is_unchanged():
     graph = two_way_road_graph()
     west = graph.shortest_path("PB", "PA", "car")
     assert graph.interpolate(west, 50, "car")[1] == pytest.approx(2.0, abs=0.01)
+
+
+def test_pinched_edge_does_not_force_oncoming_traffic_into_one_lane_along_its_whole_length():
+    graph = two_way_road_graph(cap=0.0)
+    graph.surface_keeper = keeper(rect(0, -4, 100, 4))
+    east = graph.shortest_path("PA", "PB", "car")
+    west = graph.shortest_path("PB", "PA", "car")
+    for distance in (20, 50, 80):
+        assert graph.interpolate(east, distance, "car")[1] == pytest.approx(-2)
+        assert graph.interpolate(west, 100 - distance, "car")[1] == pytest.approx(2)
+
+
+def test_off_centre_road_leaves_room_for_the_lane_against_the_kerb():
+    graph = two_way_road_graph(cap=0.0)
+    graph.surface_keeper = keeper(rect(0, -.4, 100, 7))
+    east = graph.shortest_path("PA", "PB", "car")
+    west = graph.shortest_path("PB", "PA", "car")
+    ez = graph.interpolate(east, 50, "car")[1]
+    wz = graph.interpolate(west, 50, "car")[1]
+    assert wz - ez >= 2.14
+    assert ez - .9 > -.4 and wz + .9 < 7
+
+
+def test_unknown_lane_count_uses_paved_width_when_edge_estimate_is_too_narrow():
+    graph = two_way_road_graph(cap=0.0, width=3.15, lanes=0)
+    graph.surface_keeper = keeper(rect(0, -4, 100, 4))
+    east = graph.shortest_path("PA", "PB", "car")
+    west = graph.shortest_path("PB", "PA", "car")
+    assert graph.interpolate(west, 50, "car")[1] - graph.interpolate(east, 50, "car")[1] >= 2.15
 
 
 def test_pose_turns_the_body_through_a_bend_instead_of_pointing_past_it():

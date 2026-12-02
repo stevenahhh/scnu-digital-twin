@@ -74,7 +74,7 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   const handleOrbitStart = useCallback((event) => {
     if (!isCameraStepEvent(event)) onOrbitStart(event);
     if (isFlyToEvent(event)) {
-      setActivePresetId(id => id?.startsWith("cat:") ? null : id);
+      setActivePresetId(id => event.drone || id?.startsWith("cat:") ? null : id);
       return;
     }
     stopTour();

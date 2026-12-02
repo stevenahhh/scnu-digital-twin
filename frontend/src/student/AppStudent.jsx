@@ -5,6 +5,7 @@ import { clearCampusModel } from "../render/CampusScene";
 import { useCampusRendering } from "../render/useCampusRendering.mjs";
 import { useInteractionDpr } from "../render/interactionDpr.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS } from "../settings/qualityPreset.mjs";
+import { useCampusDrone } from "../camera/useCampusDrone.mjs";
 import { useCampusCamera } from "../camera/useCampusCamera.mjs";
 import { CAMERA_PRESETS, D4_PRESET_ID } from "../camera/cameraPresets.mjs";
 import { useSceneWeather } from "../weather/useSceneWeather.mjs";
@@ -28,6 +29,8 @@ import { BuildingEmptyState } from "../panel/BuildingEmptyState";
 import { DASHBOARD_TABS, DEFAULT_TAB } from "../panel/DashboardPanel";
 import { DashboardShell, shellInsetRight, useSettledOpen } from "../panel/DashboardShell";
 import { MoreMenu } from "../panel/MoreMenu";
+import { useSimulationSocket } from "../simulation/hooks/useSimulationSocket";
+import { BuildingParking } from "../panel/BuildingParking";
 import { SelectionInspector } from "../panel/SelectionInspector";
 import { StatusTab } from "../panel/StatusTab";
 import { usePanelState } from "../panel/usePanelState.mjs";
@@ -59,6 +62,7 @@ const noop = () => {};
 // 학생용 화면: 관리자 대시보드와 같은 3D 캠퍼스 위에 검색, 건물 정보, 길찾기, 현재 기상·주차, D4 강의실 현황만 둔다.
 // 읽기 전용이다. 서버에 쓰는 기능(설치 계획, 시나리오, 시뮬레이션 제어)은 여기서 불러오지 않는다.
 export default function AppStudent() {
+  useSimulationSocket();
   const orbitControlsRef = useRef(null);
   const panelRef = useRef(null);
   const mapLayerRef = useRef(null);
@@ -146,12 +150,14 @@ export default function AppStudent() {
     tabs: STUDENT_TAB_VALUES, isCampus, camera, flow, panelState, setActiveTab, pickBuilding: handleSearchPick, closeOverlays: noop,
   });
   const airshot = useIdleAirshot({
-    controlsRef: orbitControlsRef, canvasStateRef, camera,
+    controlsRef: orbitControlsRef, canvasStateRef, camera, timeoutMs: null,
     onEnter: () => { if (!isCampus) flow.exitD4Section(); },
   });
+  const drone = useCampusDrone(camera, isCampus && !isSceneLoading && !airshot.active);
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = isCampus && selection.selectedId ? (
     <SelectionInspector
+      parking={<BuildingParking elementId={selection.selectedId} />}
       notice={buildingNotice(restrictions.items, selection.selectedId)}
       title={panelTitle}
       popup={popup}
@@ -179,7 +185,7 @@ export default function AppStudent() {
             accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
           />
         )}
-        camera={camera}
+        camera={{ ...camera, ...drone }}
         clock={clock}
         playing={isTimePlaying}
         onPlayingChange={setIsTimePlaying}
@@ -224,7 +230,8 @@ export default function AppStudent() {
         onPaneExit={flow.exitD4Section}
         pane={!isCampus && (
           <Suspense fallback={<div className="grid h-full place-items-center bg-surface-1"><Spinner label="D4 실내를 불러오는 중" /></div>}>
-            <D4SectionExperience buildingId="D4" sceneDate={clock.sunDate} onClose={flow.exitD4Section} />
+            <D4SectionExperience buildingId="D4" sceneDate={clock.sunDate} onClose={flow.exitD4Section}
+              parking={<BuildingParking elementId="BLD_D4" />} />
           </Suspense>
         )}
         tabs={STUDENT_TABS}

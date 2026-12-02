@@ -2,19 +2,12 @@ import React, { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { simulationHeadingToThree, simulationToThree } from "../utils/coordinateTransform";
+import { agentModelScale } from "../utils/agentInstances.mjs";
 import { ContactShadow } from "./ContactShadow";
 import { PedestrianEntity } from "./PedestrianEntity";
 import { ScooterEntity } from "./ScooterEntity";
 import { VehicleEntity } from "./VehicleEntity";
 import { RISK_COLORS } from "../utils/riskColors.mjs";
-
-const SCRATCH_TARGET = new THREE.Vector3();
-
-function dampAngle(current, target, factor) {
-  let difference = (target - current + Math.PI) % (Math.PI * 2) - Math.PI;
-  if (difference < -Math.PI) difference += Math.PI * 2;
-  return current + difference * factor;
-}
 
 export const TrafficEntity = React.memo(function TrafficEntity({ entity, coordinateConfig, renderEntity, resolveHeight, selected, onSelect, contactShadow = false }) {
   const group = useRef();
@@ -24,20 +17,16 @@ export const TrafficEntity = React.memo(function TrafficEntity({ entity, coordin
     if (Number.isFinite(resolvedY)) position.y = resolvedY;
     return position;
   }, [entity.id, coordinateConfig, resolveHeight]);
-  const currentPosition = useRef(new THREE.Vector3(initial.x, initial.y, initial.z));
+  const scale = agentModelScale(new THREE.Vector3(), entity, coordinateConfig?.scale);
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     if (!group.current) return;
-    const safeDelta = Math.min(delta, 0.1);
-    const smoothing = 1 - Math.exp(-10 * safeDelta);
     const target = simulationToThree(entity, coordinateConfig);
     const resolvedY = resolveHeight?.(target, entity);
     if (Number.isFinite(resolvedY)) target.y = resolvedY;
     if (![target.x, target.y, target.z].every(Number.isFinite)) return;
-    currentPosition.current.lerp(SCRATCH_TARGET.set(target.x, target.y, target.z), smoothing);
-    group.current.position.copy(currentPosition.current);
-    const targetHeading = simulationHeadingToThree(entity.heading, coordinateConfig);
-    group.current.rotation.y = dampAngle(group.current.rotation.y, targetHeading, smoothing);
+    group.current.position.copy(target);
+    group.current.rotation.y = simulationHeadingToThree(entity.heading, coordinateConfig);
   });
 
   return (
@@ -53,13 +42,13 @@ export const TrafficEntity = React.memo(function TrafficEntity({ entity, coordin
         <sphereGeometry args={[2.1, 8, 8]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
       </mesh>
-      {contactShadow && <ContactShadow type={entity.type} />}
+      {contactShadow && <group scale={[scale.x, 1, scale.z]}><ContactShadow type={entity.type} /></group>}
       {renderEntity ? renderEntity(entity) : (
-        <>
+        <group scale={scale}>
           {entity.type === "car" && <VehicleEntity riskLevel={entity.risk_level} emergency={String(entity.state).toLowerCase() === "emergency"} />}
           {entity.type === "person" && <PedestrianEntity speed={entity.speed} riskLevel={entity.risk_level} />}
           {entity.type === "scooter" && <ScooterEntity riskLevel={entity.risk_level} state={entity.state} />}
-        </>
+        </group>
       )}
       {entity.risk_level !== "normal" && (
         <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>

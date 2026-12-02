@@ -140,7 +140,7 @@ class StatisticsManager:
         for event in events:
             first_id, second_id = event["object_ids"]
             pair = {entities.get(first_id, {}).get("type"), entities.get(second_id, {}).get("type")}
-            pair_key = "_".join(sorted(value for value in pair if value))
+            pair_key = "car_car" if event.get("scheduled") else "_".join(sorted(value for value in pair if value))
             self.risk_events[pair_key] += 1
             for entity_id, other_id in ((first_id, second_id), (second_id, first_id)):
                 entity, other = entities.get(entity_id), entities.get(other_id)
@@ -191,6 +191,7 @@ class StatisticsManager:
             "completed_trips": {key: self.completed_trips[key] for key in ("car", "person", "scooter")},
             "average_travel_time": average,
             "risk_events": {
+                "car_car": self.risk_events["car_car"],
                 "car_person": self.risk_events["car_person"],
                 "car_scooter": self.risk_events["car_scooter"],
                 "person_scooter": self.risk_events["person_scooter"],

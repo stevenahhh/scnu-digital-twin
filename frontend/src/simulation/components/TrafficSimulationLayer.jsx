@@ -4,6 +4,7 @@ import { simulationStore, useSimulationStore } from "../stores/simulationStore";
 import { useAgentDetails } from "../hooks/useAgentDetails.mjs";
 import { AgentTrajectory } from "./AgentTrajectory";
 import { RiskEventLayer } from "./RiskEventLayer";
+import { ScheduledIncidentLayer } from "./ScheduledIncidentLayer";
 import { InstancedTrafficAgents } from "./InstancedTrafficAgents";
 import { TrafficEntity } from "./TrafficEntity";
 import { TrafficSignal } from "./TrafficSignal";
@@ -62,6 +63,7 @@ export function TrafficSimulationLayer({
         />
       )}
       <AgentTrajectory details={selectedAgentDetails} coordinateConfig={coordinateConfig} resolveHeight={resolveHeight} />
+      <ScheduledIncidentLayer coordinateConfig={coordinateConfig} resolveHeight={resolveHeight} />
       {showRiskEvents && <RiskEventLayer coordinateConfig={coordinateConfig} resolveHeight={resolveHeight} />}
     </group>
   );

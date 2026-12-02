@@ -76,6 +76,26 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const SCRATCH_Q = new THREE.Quaternion();
 const SCRATCH_P = new THREE.Vector3();
 const UNIT = new THREE.Vector3(1, 1, 1);
+const positiveOr = (value, fallback) => Number.isFinite(value) && value > 0 ? value : fallback;
+
+// Entity positions and collision dimensions arrive in metres. Fit the authored meshes
+// to that same footprint before converting to campus model units.
+export function agentModelScale(target, entity, unitsPerMetre = 1) {
+  const dimensions = entity.dimensions ?? {};
+  if (entity.type === "car") {
+    // The tyres span 1.6 local units and the bumper-to-bumper length is 2.6.
+    target.set(positiveOr(dimensions.width, 1.8) / 1.6, 1.25, positiveOr(dimensions.length, 4.5) / 2.6);
+  } else if (entity.type === "person") {
+    const radial = positiveOr(dimensions.radius, 0.35) / 0.25;
+    target.set(radial, 1, radial);
+  } else {
+    // The handlebar, wheels and deck fit inside the default round-ended capsule.
+    // Keep their proportions when a provider supplies a narrower/shorter scooter.
+    const fit = Math.min(positiveOr(dimensions.width, 0.65) / 0.65, positiveOr(dimensions.length, 1.8) / 1.8);
+    target.setScalar(fit);
+  }
+  return target.multiplyScalar(unitsPerMetre);
+}
 
 // 에이전트 원점 행렬: 위치(+보행자 흔들림) x Y축 회전.
 export function agentMatrix(target, position, headingY, bob = 0, scale = UNIT) {

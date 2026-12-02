@@ -122,7 +122,8 @@ def _pieces(points: List[Point], cuts: Iterable[Tuple[int, float, Point]]) -> Li
 
 
 def build_guide_network(source: MobilityGraph) -> GuideNetwork:
-    lines = [(edge.edge_id, list(edge.points)) for edge in source.edges.values() if SOURCE_TYPES & set(edge.allowed_types)]
+    lines = [(edge.edge_id, list(edge.points)) for edge in source.edges.values()
+             if SOURCE_TYPES & set(edge.allowed_types) and not edge.edge_id.startswith("BAY_LINK/") and not edge.sidewalk_section]
     cuts, links = _cuts(lines)
     junctions = _Junctions()
     raw_edges: List[Dict] = []

@@ -65,7 +65,7 @@ function fingerprintOf(placed) {
 // 반환: { placed: [{ id, kind, rect, leader, state }], hidden: Set, hiddenReasons: Map(id -> 'cap'|'edge'|'chrome'|'collision'),
 //         leaders: [{ id, from, to }], fingerprint, state(다음 호출의 previous.state) }.
 export function layoutLabels(candidates, opts) {
-  const { area, chrome = [], occluder = null, focusBoxes = [], band = null, previous = null, now = 0, holdMs } = opts;
+  const { area, chrome = [], occluder = null, focusBoxes = [], band = null, previous = null, now = 0, holdMs, fixedAnchors = false } = opts;
   const { edgeMargin, chromeMargin, spacing, maxDisplacement } = { ...LAYOUT_DEFAULTS, ...pickDefined(opts) };
 
   const safeArea = inflate(area, -edgeMargin);
@@ -124,10 +124,18 @@ export function layoutLabels(candidates, opts) {
     }
     pad = { x: Math.max(0, candidate.hitPad?.x ?? 0), y: Math.max(0, candidate.hitPad?.y ?? 0) };
     const natural = chipRect(candidate);
-    const offsets = [];
-    for (let d = 0; d <= maxDisplacement; d += DISPLACEMENT_STEP_PX) offsets.push(-d);
+    // Campus roof labels disappear when their own projected position is blocked.
+    // The frozen VWorld overlay retains its screen-space callout layout.
+    if (fixedAnchors && !anchorShown(candidate.anchor)) {
+      hide(candidate.id, contains(area, candidate.anchor.x, candidate.anchor.y) ? "chrome" : "edge");
+      continue;
+    }
+    const offsets = [0];
+    if (!fixedAnchors) {
+      for (let d = DISPLACEMENT_STEP_PX; d <= maxDisplacement; d += DISPLACEMENT_STEP_PX) offsets.push(-d);
+    }
     // HUD에 걸리면 숨기기 전에 아래쪽 자리(HUD 밑으로 비켜 가기)도 보고, 그래도 걸리면 그 HUD 바로 아래·위 자리를 본다.
-    const hudHits = blockers.filter((b) => b.hud && overlaps(b.rect, outer(natural)));
+    const hudHits = fixedAnchors ? [] : blockers.filter((b) => b.hud && overlaps(b.rect, outer(natural)));
     if (hudHits.length) {
       for (let d = DISPLACEMENT_STEP_PX; d <= maxDisplacement; d += DISPLACEMENT_STEP_PX) offsets.push(d);
       if (anchorShown(candidate.anchor)) {
@@ -146,7 +154,7 @@ export function layoutLabels(candidates, opts) {
       }
     }
     // 가장자리에 걸려 둘 자리가 없으면 같은 후보 자리들을 가장자리 안으로 밀어 넣어 본다. 앵커가 보이는 곳에 있을 때만.
-    const clampTried = !rect && anchorShown(candidate.anchor) && offsets.some((dy) => !inSafeArea(outer(shift(natural, dy))));
+    const clampTried = !fixedAnchors && !rect && anchorShown(candidate.anchor) && offsets.some((dy) => !inSafeArea(outer(shift(natural, dy))));
     if (clampTried) {
       for (const dy of offsets) {
         const r = clampChip(shift(natural, dy));
@@ -156,7 +164,7 @@ export function layoutLabels(candidates, opts) {
         }
       }
     }
-    if (!rect && candidate.selected) {
+    if (!fixedAnchors && !rect && candidate.selected) {
       // 선택된 칩은 늘 남긴다. 둘 자리가 없으면 가장자리 안쪽으로 끌어들인다.
       rect = clampChip(natural);
     }

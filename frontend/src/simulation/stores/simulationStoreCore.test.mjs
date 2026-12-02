@@ -15,6 +15,20 @@ function update({ time, status = "running", events = [] }) {
   };
 }
 
+test("an active staged collision clears independently of its risk history", () => {
+  const store = createSimulationStore();
+  const vehicles = ["front", "rear"].map((id, x) => ({id, x, z: 0, type: "car"}));
+  const scheduled_incident = {event_id: "scheduled_collision_180", phase: "contact", vehicles};
+  const events = [{event_id: scheduled_incident.event_id, object_ids: vehicles.map(car => car.id)}];
+  store.applyMessage({...update({time: 180, events}), scheduled_incident});
+  assert.deepEqual(store.getState().scheduledIncident, scheduled_incident);
+  store.applyMessage({...update({time: 198}), scheduled_incident: null});
+  assert.equal(store.getState().scheduledIncident, null);
+  assert.equal(store.getState().riskEvents.length, 1);
+  store.applyMessage({...update({time: 360}), scheduled_incident: {...scheduled_incident, vehicles: [vehicles[0], {...vehicles[1], type:"person"}]}});
+  assert.equal(store.getState().scheduledIncident, null);
+});
+
 test("clears accumulated risk events when the backend timeline restarts", () => {
   const store = createSimulationStore();
   store.applyMessage(update({

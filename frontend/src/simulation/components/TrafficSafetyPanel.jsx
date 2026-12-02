@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowLeftRight, Circle, Pause, Play, RotateCcw, TriangleAlert } from "lucide-react";
 import { simulationStore, useSimulationStore } from "../stores/simulationStore";
 import { describeSimulationError, postJson, SimulationHttpError } from "../api/simulationHttp.mjs";
@@ -17,7 +17,7 @@ import { StatusBadge } from "../../ui/StatusBadge.jsx";
 import { RouteEditorPanel } from "./RouteEditorPanel";
 
 const SCENARIOS = [
-  ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
+  ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["parking_turnover", "주차 입·출차"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
   ["lunch_time", "점심 시간"], ["leaving_campus", "하교 시간"], ["jaywalking", "무단횡단"],
   ["scooter_speeding", "킥보드 과속"], ["scooter_wrong_way", "킥보드 역주행"],
   ["crosswalk_conflict", "횡단보도 상충"], ["rain", "우천"], ["night", "야간"],
@@ -27,7 +27,8 @@ const SCENARIOS = [
 
 const STATUS_LABEL = { running: "실행 중", paused: "일시정지", stopped: "정지" };
 const RISK_LABEL = { normal: "정상", caution: "주의", warning: "경고", danger: "위험" };
-const TRIP_STATUS_LABEL = { moving: "이동 중", completed: "완료", waiting: "대기 중", stopped: "정지" };
+const TRIP_STATUS_LABEL = { moving: "이동 중", completed: "완료", waiting: "대기 중", stopped: "정지",
+  parked: "주차 중", queued: "진입 대기", dwelling: "체류 중", despawned: "운행 종료" };
 
 const AGENT_TYPE_LABEL = { car: "자동차", person: "보행자", scooter: "킥보드" };
 
@@ -106,6 +107,12 @@ function ShortList({ items, shown, empty, render }) {
 
 function AgentDetails({ agent }) {
   const metrics = agent.metrics || {};
+  let tripLabel = TRIP_STATUS_LABEL[agent.trip_status?.toLowerCase()] || "알 수 없음";
+  if (agent.type === "car" && agent.trip_status === "MOVING") {
+    if (agent.parking_bay) tripLabel = "출차 중";
+    else if (agent.state === "STOPPED") tripLabel = "통행 대기";
+    else if (agent.current_edge?.startsWith("BAY_LINK/") && agent.destination?.startsWith("BAY/")) tripLabel = "주차면 진입 중";
+  }
   const route = [
     { id: "origin", label: "출발", value: text(agent.origin_name) },
     { id: "destination", label: "도착", value: text(agent.destination_name) },
@@ -113,7 +120,7 @@ function AgentDetails({ agent }) {
     {
       id: "state",
       label: "상태",
-      value: text(`${TRIP_STATUS_LABEL[agent.trip_status] || "알 수 없음"} · ${interactionLabel(agent.interaction_state || "NONE")}`),
+      value: text(`${tripLabel} · ${interactionLabel(agent.interaction_state || "NONE")}`),
     },
     { id: "route", label: "경로", value: text(agent.current_route, agent.current_route) },
     { id: "behavior", label: "행동 유형", value: text(agent.behavior_profile?.name || "알 수 없음") },
@@ -150,6 +157,12 @@ function AgentDetails({ agent }) {
 
 function RiskEventRow(event) {
   const tone = event.risk_level === "danger" ? "danger" : "warning";
+  if (event.scheduled) {
+    return <li key={event.event_id} className="flex flex-wrap items-center gap-2 border-b border-hairline py-2 text-caption last:border-b-0">
+      <StatusBadge tone="danger">모의 접촉 사고</StatusBadge>
+      <span>차량 2대 · {event.location_id} · 시뮬레이션 {Math.floor(event.simulation_time / 60)}분</span>
+    </li>;
+  }
   return (
     <li key={event.event_id} className="flex flex-col gap-1 border-b border-hairline py-2 text-caption text-ink-muted last:border-b-0">
       <div className="flex items-center justify-between gap-2 text-ink">
@@ -220,12 +233,16 @@ function DeveloperTools({ snapshot }) {
 
 export function TrafficSafetyPanel() {
   const snapshot = useSimulationStore((state) => state);
-  // 배포 서버가 스스로 시작하는 전시 시나리오(sample_scenario.json exhibition_calm)와 같은 값에서 시작한다.
   const [scenario, setScenario] = useState("exhibition_calm");
   const [counts, setCounts] = useState({ car: 2, person: 24, scooter: 2 });
   const [speed, setSpeed] = useState(1);
   const [eventsEnabled, setEventsEnabled] = useState(true);
   const [requestError, setRequestError] = useState(null);
+  const { car, person, scooter } = snapshot.configuredCounts ?? {};
+  useEffect(() => {
+    if (snapshot.scenario) setScenario(snapshot.scenario);
+    if ([car, person, scooter].every(Number.isInteger)) setCounts({ car, person, scooter });
+  }, [snapshot.scenario, car, person, scooter]);
 
   const call = async (path, body) => {
     setRequestError(null);
@@ -242,7 +259,7 @@ export function TrafficSafetyPanel() {
   const start = async () => {
     const scenarioResult = await call("/api/simulation/scenario", { scenario, counts, risk_events_enabled: eventsEnabled });
     if (!scenarioResult) return;
-    await call("/api/simulation/start", { scenario, counts });
+    await call("/api/simulation/start", {});
   };
   const updateCount = (type, value) => setCounts((current) => ({ ...current, [type]: Math.max(0, Number(value) || 0) }));
   const setSimulationSpeed = (value) => {
@@ -293,7 +310,11 @@ export function TrafficSafetyPanel() {
           <FieldSelect
             label="시나리오"
             value={scenario}
-            onValueChange={setScenario}
+            onValueChange={(value) => {
+              setScenario(value);
+              if (value === "parking_turnover") setCounts({ car: 32, person: 36, scooter: 6 });
+              if (value === "exhibition_calm") setCounts({ car: 2, person: 24, scooter: 2 });
+            }}
             options={SCENARIOS.map(([value, label]) => ({ value, label }))}
           />
           <FieldSelect
