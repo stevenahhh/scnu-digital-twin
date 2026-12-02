@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildGroundGrid, clampOrbitAboveGround, sampleGroundGrid } from "./terrainClearance.mjs";
+import { buildGroundGrid, clampOrbitAboveGround, sampleGroundGrid, raiseGridOverObstacles } from "./terrainClearance.mjs";
 
 const close = (actual, expected, tolerance, label) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} vs ${expected}`);
@@ -110,4 +110,29 @@ test("when the polar limit stops the rotation the camera rises straight up inste
 
 test("a camera straight above the target is raised vertically", () => {
   assert.deepEqual(clampOrbitAboveGround([0, 10, 0], [0, 0, 0], () => 20, { clearance: 4 }), [0, 24, 0]);
+});
+
+// 평평한 바닥(높이 0, x·z 0..40) 위에 x 10..20, z 10..20을 덮는 높이 20의 지붕(위에서 본 사각형 두 삼각형).
+const flatGround = () => buildGroundGrid([{ positions: new Float32Array([0, 0, 0, 40, 0, 0, 40, 0, 40, 0, 0, 0, 40, 0, 40, 0, 0, 40]), index: null }], { cellSize: 4 });
+const roof = { positions: new Float32Array([10, 20, 10, 20, 20, 10, 20, 20, 20, 10, 20, 10, 20, 20, 20, 10, 20, 20]), index: null };
+
+test("roofs join the ground grid so an orbiting camera rides over buildings instead of entering them", () => {
+  const ground = flatGround();
+  const raised = raiseGridOverObstacles(ground, [roof]);
+  assert.equal(sampleGroundGrid(raised, 15, 15), 20);
+  assert.equal(sampleGroundGrid(raised, 30, 30), 0);
+  assert.equal(sampleGroundGrid(ground, 15, 15), 0, "the terrain grid itself is untouched");
+});
+
+test("the roof is widened by one cell so the height is already up when the camera reaches the wall", () => {
+  const raised = raiseGridOverObstacles(flatGround(), [roof]);
+  for (const x of [10.1, 12, 19.9, 20]) assert.equal(sampleGroundGrid(raised, x, 15), 20, `x = ${x}`);
+  // outside the widened ring the height falls off continuously, never in a step
+  let previous = sampleGroundGrid(raised, 24, 15);
+  for (let x = 24; x <= 32; x += 0.5) {
+    const h = sampleGroundGrid(raised, x, 15);
+    assert.ok(Math.abs(h - previous) <= 20 / 8 + 1e-9, `step at x = ${x}`);
+    previous = h;
+  }
+  assert.equal(sampleGroundGrid(raised, 32, 15), 0);
 });

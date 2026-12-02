@@ -46,6 +46,37 @@ export function buildGroundGrid(sources, { cellSize = GROUND_GRID_CELL } = {}) {
   return grid;
 }
 
+// 지면 격자(grid)에 건물 같은 장애물 메시의 윗면 높이를 얹은 새 격자. 궤도 카메라는 지붕도 지면처럼 넘어가므로
+// 위아래로 돌릴 때 건물 안으로 들어가지 않는다(벽 앞뒤로 순간이동하지 않는다). 장애물 높이는 dilate 칸만큼 넓혀 둔다.
+// 쌍선형 보간 때문에 벽 바로 안쪽이 낮아지지 않고, 높이는 벽 바깥에서부터 한 칸에 걸쳐 이어서 올라간다.
+export function raiseGridOverObstacles(grid, sources, { dilate = 1 } = {}) {
+  const { width, height } = grid;
+  const obstacle = { ...grid, heights: new Float32Array(width * height).fill(-Infinity) };
+  for (const { positions, index } of sources) {
+    const count = index ? index.length : positions.length / 3;
+    for (let t = 0; t + 2 < count; t += 3) {
+      rasterizeTriangle(obstacle, positions, (index ? index[t] : t) * 3, (index ? index[t + 1] : t + 1) * 3, (index ? index[t + 2] : t + 2) * 3);
+    }
+  }
+  const heights = Float32Array.from(grid.heights);
+  for (let j = 0; j < height; j += 1) {
+    for (let i = 0; i < width; i += 1) {
+      let top = -Infinity;
+      for (let dj = -dilate; dj <= dilate; dj += 1) {
+        const jj = j + dj;
+        if (jj < 0 || jj >= height) continue;
+        for (let di = -dilate; di <= dilate; di += 1) {
+          const ii = i + di;
+          if (ii >= 0 && ii < width) top = Math.max(top, obstacle.heights[jj * width + ii]);
+        }
+      }
+      const k = j * width + i;
+      if (top > heights[k]) heights[k] = top;
+    }
+  }
+  return { ...grid, heights };
+}
+
 function rasterizeTriangle(grid, p, a, b, c) {
   const { originX, originZ, step, width, height, heights } = grid;
   const ax = p[a], ay = p[a + 1], az = p[a + 2];
