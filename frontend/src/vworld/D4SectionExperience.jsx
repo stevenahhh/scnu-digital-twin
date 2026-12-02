@@ -23,6 +23,7 @@ const PANE_TITLE_ID = "d4-pane-title";
 // requestKey가 바뀌면(원격 명령으로 다시 연 요청) 같은 시나리오라도 배치 편집 단계로 돌아간다. autoPlaceKey는 편집기의 자동 배치를 한 번 실행한다.
 // 나가기는 Esc(한 번에 한 단계)나 브레드크럼·상위로뿐이다. 휠로 나가는 동작은 없다.
 export function D4SectionExperience({
+  sceneDate,
   onClose,
   buildingId = "D4",
   scenarioId,
@@ -241,6 +242,7 @@ export function D4SectionExperience({
             />
           ) : (
             <D4RoomGridSelect
+              sceneDate={sceneDate}
               building={building}
               wing={activeWing}
               floor={d4SelectedFloor}
