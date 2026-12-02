@@ -135,3 +135,18 @@ test("the scene uses the forecast sky cover when the project feed carries it", (
   assert.equal(observation.source, "project-sky");
   assert.equal(describeSceneWeather(observation).text, "하늘 연출 구름 많음 · 운량 55% · 추정(기상청 단기예보 하늘상태)");
 });
+
+
+test("the ultra-short-term forecast of this hour decides rain, snow and the sky before the hourly observation", () => {
+  const observation = sceneWeatherFromProject({ base_weather: {
+    cloud_cover: 0.1, precipitation_type: 0, sky_cloud_cover: 0.85, sky_source: "kma_nowcast", nowcast_precipitation_type: 3,
+  } });
+  assert.equal(observation.source, "project-nowcast");
+  assert.equal(observation.kind, "snow");
+  assert.equal(observation.cloudCover, 0.85);
+  assert.match(describeSceneWeather(observation).text, /추정\(기상청 초단기예보\)/);
+  // without a nowcast the observation's PTY and the forecast sky are used as before
+  const fallback = sceneWeatherFromProject({ base_weather: { cloud_cover: 0.1, precipitation_type: 1, sky_cloud_cover: 0.55, sky_source: "kma_forecast" } });
+  assert.equal(fallback.source, "project-sky");
+  assert.equal(fallback.kind, "rain");
+});

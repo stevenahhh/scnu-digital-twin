@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WEATHER_API_URL } from "../simulation/utils/apiConfig";
 import { fetchEnvironment } from "./weatherFeedCore.mjs";
 
-const REFRESH_INTERVAL_MS = 600000;
+// 하늘·비·눈 연출이 바로 따라가도록 1분마다 다시 받는다(서버가 기상청 값을 5분 캐시하므로 기상청 호출은 늘지 않는다).
+const REFRESH_INTERVAL_MS = 60000;
 
 export function useWeatherFeed(baseUrl = WEATHER_API_URL) {
   const [feed, setFeed] = useState({
@@ -41,7 +42,13 @@ export function useWeatherFeed(baseUrl = WEATHER_API_URL) {
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    // 숨겨졌던 탭이 다시 보이면 다음 주기를 기다리지 않고 바로 받는다.
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refresh]);
 
   return { ...feed, isRefreshing, refresh };

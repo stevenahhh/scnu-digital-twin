@@ -13,6 +13,7 @@ export const OPEN_METEO_TIMEOUT_MS = 8000;
 export const SCENE_WEATHER_SOURCE_LABELS = Object.freeze({
   project: "기상청 PTY 기반 운량",
   "project-sky": "기상청 단기예보 하늘상태",
+  "project-nowcast": "기상청 초단기예보",
   "open-meteo": "Open-Meteo 격자, D4에서 약 2.5 km",
 });
 // 시뮬레이션 탭에서 고른 하늘 연출(weatherEffects.SKY_OVERRIDES)은 관측도 추정도 아니라 이렇게 적는다.
@@ -48,13 +49,16 @@ const isSnowCode = (code) => (code >= 71 && code <= 77) || code === 85 || code =
 
 export function sceneWeatherFromProject(weatherData) {
   const base = weatherData?.base_weather;
-  // 서버가 지금 시각의 단기예보 하늘상태로 정한 운량(sky_cloud_cover)이 있으면 그것을, 없으면 강수형태 기반 운량을 쓴다.
+  // 서버가 지금 시각의 하늘상태로 정한 운량(sky_cloud_cover)이 있으면 그것을, 없으면 강수형태 기반 운량을 쓴다.
+  // 하늘상태는 초단기예보(30분마다 발표, sky_source kma_nowcast)가 있으면 그것이고 없으면 단기예보다.
+  // 비·눈은 초단기예보의 지금 시각 강수형태를 먼저 쓴다. 매시 정시 관측(실황)보다 새 값이다.
   const skyCloudCover = finiteOrNull(base?.sky_cloud_cover);
   const cloudCover = skyCloudCover ?? finiteOrNull(base?.cloud_cover);
   if (cloudCover === null) return null;
-  const pty = finiteOrNull(base?.precipitation_type) ?? 0;
+  const nowcast = base?.sky_source === "kma_nowcast";
+  const pty = (nowcast ? finiteOrNull(base?.nowcast_precipitation_type) : null) ?? finiteOrNull(base?.precipitation_type) ?? 0;
   return {
-    source: skyCloudCover === null ? "project" : "project-sky",
+    source: skyCloudCover === null ? "project" : nowcast ? "project-nowcast" : "project-sky",
     cloudCover: clamp(cloudCover, 0, 1),
     precipitation: PTY_PRECIPITATION_MM[pty] ?? 0,
     snow: PTY_SNOW.has(pty),
