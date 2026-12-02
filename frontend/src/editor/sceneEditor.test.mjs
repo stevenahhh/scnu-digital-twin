@@ -102,6 +102,34 @@ test("a moved object takes its followers along: the lamp's light pool and the bu
   close(c.proxy.position.toArray(), [50, 0, 50]);
 });
 
+test("an object from another layer follows a board once attached, including an edit made before it attached", () => {
+  const c = campus();
+  const editor = createSceneEditor(c.scene);
+  // a poster from the promo layer GLB: its own scene, vertices already where the fence stands (Furniture at x 10)
+  const layer = new Group();
+  const poster = new Mesh(box(), material());
+  poster.position.set(15, 1, 5);
+  layer.add(poster);
+  layer.updateMatrixWorld(true);
+  editor.apply(draft({ transforms: { OC0101: { position: [7, 1, 5], quaternion: turnY, scale: [1, 1, 1] } } }));
+
+  const detach = editor.follow("OC0101", poster);
+  close(poster.position.toArray(), [17, 1, 5]);
+  close(poster.quaternion.toArray(), turnY);
+  editor.apply(draft({ removed: ["OC0101"] }));
+  close(poster.position.toArray(), [15, 1, 5]);
+  assert.equal(poster.layers.mask, 0);
+  editor.apply(draft({ transforms: { OC0101: { position: [5, 1, 9], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] } } }));
+  close(poster.position.toArray(), [15, 1, 9]);
+  assert.notEqual(poster.layers.mask, 0);
+
+  detach();
+  close(poster.position.toArray(), [15, 1, 5]);
+  editor.apply(draft({ transforms: { OC0101: { position: [9, 1, 5], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] } } }));
+  close(poster.position.toArray(), [15, 1, 5]);
+  assert.equal(editor.follow("NOPE", poster)(), undefined);
+});
+
 test("a tree instance moves trunk and crown together and a removed one disappears from drawing and picking", () => {
   const c = campus();
   const editor = createSceneEditor(c.scene);

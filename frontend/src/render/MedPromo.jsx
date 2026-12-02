@@ -2,6 +2,7 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Component, Suspense, useEffect, useRef } from "react";
 import { AnimationMixer, CanvasTexture, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, Vector3 } from "three";
+import { editorRuntime } from "../editor/modelEditsApi.mjs";
 import { POINTER_EXCLUDED_LAYER } from "./canvasLifecycle.mjs";
 import { attachLayerPlayback, layerPaused, pointInView } from "./layerPlayback.mjs";
 import { POSTER_DESIGNS, PROMO_FONT, drawPoster, drawScreen, screenFrame } from "./medPromo/promoArt.mjs";
@@ -96,6 +97,29 @@ function MedPromoLayer({ obscured }) {
       owned.forEach((item) => item.dispose());
     };
   }, [scene, animations, nodes, gl, invalidate]);
+  // 포스터는 현수막 판(extras.board)의 follower다. 편집기가 판을 옮기거나 지우면 포스터도 같이 옮겨지거나 사라진다.
+  useEffect(() => {
+    const banners = [];
+    scene.traverse((child) => {
+      if (child.userData.board) banners.push(child);
+    });
+    let runtime = null;
+    let detach = [];
+    const attach = () => {
+      const next = editorRuntime.get();
+      if (next === runtime) return;
+      detach.forEach((release) => release());
+      runtime = next;
+      detach = runtime?.follow ? banners.map((banner) => runtime.follow(banner.userData.board, banner)) : [];
+      invalidate();
+    };
+    attach();
+    const unsubscribe = editorRuntime.subscribe(attach);
+    return () => {
+      unsubscribe();
+      detach.forEach((release) => release());
+    };
+  }, [scene, invalidate]);
   useFrame(({ camera }, dt) => {
     const s = playback.current;
     if (!s) return;

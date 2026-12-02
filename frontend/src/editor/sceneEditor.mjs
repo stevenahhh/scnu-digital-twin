@@ -3,7 +3,8 @@
 //   노드의 위치·회전·크기가 곧 편집값이고, 원점은 객체 바닥 중심이다.
 // - 나무 인스턴스: Trees_<종> 아래 인스턴스 메시(줄기·수관)의 같은 번호. id는 `Trees_<종>#<번호>`이고 편집값은
 //   첫 인스턴스 메시 안에서의 그 인스턴스 행렬이다. 다른 멤버(수관)는 원래 상대 위치를 지킨다.
-// 따라다니는 것(follower): 가로등의 빛 웅덩이 인스턴스(Lamps_pools.userData.lampIds), 건물의 선택 대리 프리즘(BLD_SCNU_*).
+// 따라다니는 것(follower): 가로등의 빛 웅덩이 인스턴스(Lamps_pools.userData.lampIds), 건물의 선택 대리 프리즘(BLD_SCNU_*),
+// 그리고 다른 층이 follow(id, object)로 붙인 객체(현수막 판의 의대 유치 포스터).
 // 원래 월드 변환에서 객체가 움직인 만큼(월드 기준 차이) 같이 움직인다.
 import { Box3, Color, Group, InstancedMesh, Matrix4, Object3D, Quaternion, Raycaster, Vector3 } from "three";
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
@@ -420,6 +421,23 @@ export function createSceneEditor(scene) {
         }
       }
       return best;
+    },
+    // 다른 GLB 층의 객체(의대 유치 포스터 등)를 이 장면 객체의 follower로 붙인다. 지금 편집 상태를 바로 따르고,
+    // 떼는 함수는 원래 자리와 레이어로 되돌린다. 없는 id나 나무 인스턴스면 아무것도 하지 않는다.
+    follow(id, object) {
+      const entry = entries.get(id);
+      if (!entry || entry.members) return () => undefined;
+      object.updateWorldMatrix(true, false);
+      const original = toTransform(object);
+      const follower = followerOf(object);
+      entry.followers.push(follower);
+      moveFollowers(entry, entry.original, entry.transform);
+      return () => {
+        const index = entry.followers.indexOf(follower);
+        if (index >= 0) entry.followers.splice(index, 1);
+        applyTo(object, original);
+        setRemovedLayers(object, false);
+      };
     },
     readTransform: (id) => toTransform(entries.get(id).target),
     // 정점 편집: 손잡이(같은 자리 정점 묶음) 목록과 노드. 나무 인스턴스는 지오메트리를 공유하므로 정점 편집이 없다.

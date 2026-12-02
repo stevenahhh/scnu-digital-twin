@@ -108,10 +108,12 @@ export function seedSiteDetails(features, context, wallRecords = {}, snapshots) 
     const candidates = Object.entries(context.parcels).filter(([, p]) =>
       pointInRing(centreTM, p.ring) && !(p.holes ?? []).some(h => pointInRing(centreTM, h)));
     candidates.sort((a, b) => Math.abs(ringArea(a[1].ring)) - Math.abs(ringArea(b[1].ring)) || a[0].localeCompare(b[0]));
+    const nearest = candidates.length ? null : Object.entries(context.parcels).map(([id, p]) => ({
+      id, distanceM: distanceToRing(centreTM, p.ring),
+    })).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
+    // A board stood behind a kerb (fit/siteDetailAnchors.mjs) may land on unmapped verge; its nearest parcel frames it.
+    if (!candidates.length && feature.kerbside && nearest) candidates.push([nearest.id, context.parcels[nearest.id]]);
     if (!candidates.length) {
-      const nearest = Object.entries(context.parcels).map(([id, p]) => ({
-        id, distanceM: distanceToRing(centreTM, p.ring),
-      })).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
       unresolved.push({ id: feature.id, kind: feature.kind, centreTM,
         nearestParcel: nearest?.id ?? null, nearestParcelDistanceM: nearest?.distanceM ?? null,
         estimated: true, reason: "No containing parcel and no verified finite wall reading; original estimate retained.",
