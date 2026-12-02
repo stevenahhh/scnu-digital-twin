@@ -8,7 +8,7 @@ const installationClient = {
   getRepresentative: vi.fn(async () => null),
 };
 
-vi.mock("@react-three/fiber", () => ({ useFrame: () => {}, useThree: (select) => select({ invalidate: () => {} }), Canvas: ({ children }) => <div>{children}</div> }));
+vi.mock("@react-three/fiber", () => ({ Canvas: ({ children }) => <div>{children}</div> }));
 // OrbitControls는 실제 three EventDispatcher 위에 얼임 잡은 가짜 컨트롤을 ref로 내준다. 시점 비행이 진짜 start/end 이벤트와
 // camera.position/target 갱신을 거치는지 보기 위해서다. useProgress는 테스트마다 바꿀 수 있는 상태를 돌려준다.
 const controlsMock = vi.hoisted(() => ({ current: null, create: null }));
