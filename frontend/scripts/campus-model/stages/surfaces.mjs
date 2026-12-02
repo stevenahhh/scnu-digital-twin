@@ -602,18 +602,19 @@ const NATURAL_PALETTE = {
   [LANDCOVER.SOIL]: [150, 126, 96],
   [LANDCOVER.TRACK]: [178, 84, 66],
   [LANDCOVER.COURT]: [62, 112, 168],
+  [LANDCOVER.WATER]: [87, 117, 111],
 };
 export const GRASS_TILE = "grass";
 
-export async function naturalGroundMaterial(glb, landcoverAt, ao) {
+export function groundCoverTexture(landcoverAt) {
   const perUnit = 1 / (NATURAL_TEXEL_M * UNIT);
-  const width = Math.ceil(WIDTH * perUnit);
-  const height = Math.ceil(DEPTH * perUnit);
-  const rgb = new Uint8Array(width * height * 3);
+  const width = 4 * Math.ceil(WIDTH * perUnit / 4);
+  const height = 4 * Math.ceil(DEPTH * perUnit / 4);
+  const rgba = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const fx = (x + 0.5) / perUnit - 0.5;
-      const fy = (y + 0.5) / perUnit - 0.5;
+      const fx = (x + 0.5) * WIDTH / width - 0.5;
+      const fy = (y + 0.5) * DEPTH / height - 0.5;
       const ix = Math.floor(fx);
       const iy = Math.floor(fy);
       const tx = fx - ix;
@@ -624,14 +625,22 @@ export async function naturalGroundMaterial(glb, landcoverAt, ao) {
       const c01 = colourAt(ix, iy + 1);
       const c11 = colourAt(ix + 1, iy + 1);
       const k = 0.92 + smoothNoise(x, y, 6, 1) * 0.1 + hashNoise(x, y, 2) * 0.04;
-      const i = (y * width + x) * 3;
+      const i = (y * width + x) * 4;
       for (let ch = 0; ch < 3; ch += 1) {
         const v = (c00[ch] * (1 - tx) + c10[ch] * tx) * (1 - ty) + (c01[ch] * (1 - tx) + c11[ch] * tx) * ty;
-        rgb[i + ch] = Math.max(0, Math.min(255, v * k));
+        rgba[i + ch] = Math.max(0, Math.min(255, v * k));
       }
+      const paved = c => Number(c === NATURAL_PALETTE[LANDCOVER.PAVED]);
+      const weight = (paved(c00)*(1-tx)+paved(c10)*tx)*(1-ty) + (paved(c01)*(1-tx)+paved(c11)*tx)*ty;
+      rgba[i+3] = Math.round(255 - 127*weight);
     }
   }
-  const colour = glb.addTexture(encodePng(width, height, 3, rgb), "image/png", { repeat: false });
+  return { png: encodePng(width, height, 4, rgba), width, height };
+}
+
+export async function naturalGroundMaterial(glb, landcoverAt, ao) {
+  const { png, width, height } = groundCoverTexture(landcoverAt);
+  const colour = glb.addTexture(png, "image/png", { repeat: false });
   const grass = await tileTextures(glb, GRASS_TILE);
   const material = glb.addMaterial({
     name: "Ground",
@@ -646,6 +655,7 @@ export async function naturalGroundMaterial(glb, landcoverAt, ao) {
     extras: {
       estimated: true,
       colour: `land cover (data/landcover.png) palette at ${NATURAL_TEXEL_M} m/texel on TEXCOORD_1, no photo pixels`,
+      pavingMask: "baseColorAlpha",
       relief: `${grass.entry.provider} ${grass.entry.asset} (${grass.entry.licence}) normal/ARM on TEXCOORD_0, ${grass.entry.physicalSizeM} m repeat`,
     },
   });
