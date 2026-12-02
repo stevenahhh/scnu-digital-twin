@@ -28,6 +28,8 @@ import { BuildingEmptyState } from "../panel/BuildingEmptyState";
 import { DASHBOARD_TABS, DEFAULT_TAB } from "../panel/DashboardPanel";
 import { DashboardShell, shellInsetRight, useSettledOpen } from "../panel/DashboardShell";
 import { MoreMenu } from "../panel/MoreMenu";
+import { OperatorConsole } from "../operator/OperatorConsole.jsx";
+import { operatorEnabled } from "../operator/operatorClient.mjs";
 import { SelectionInspector } from "../panel/SelectionInspector";
 import { StatusTab } from "../panel/StatusTab";
 import { usePanelState } from "../panel/usePanelState.mjs";
@@ -162,10 +164,14 @@ export default function AppStudent() {
         mode={viewportMode}
         insetRight={mapInsetRight}
         moreMenu={(
-          <MoreMenu
-            mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode}
-            accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
-          />
+          <>
+            {/* 조작 권한은 화면 역할이 아니라 조작 키로 정한다: 키가 든 Mac 빌드면 학생 화면에도 조작 대시보드를 둔다. */}
+            {operatorEnabled && viewportMode !== "phone" && <OperatorConsole />}
+            <MoreMenu
+              mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode}
+              accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
+            />
+          </>
         )}
         camera={camera}
         clock={clock}

@@ -9,6 +9,7 @@ import { cx } from "../ui/cx.mjs";
 import { ASSISTANT_LOGIN_NOTICE } from "./assistantClient.mjs";
 import { CARD_TOKENS, cardDocument, splitAnswer } from "./assistantMarkdown.mjs";
 import { previewRoads } from "../restrictions/restrictionPreview.mjs";
+import { DOCK_KEY_STEP_PX, dockHeightBounds, resizeDockHeight } from "./dockResize.mjs";
 
 const FLAGS = [
   ["estimated", "추정", "estimate"],
@@ -197,6 +198,10 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
   const [expanded, setExpanded] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // 위쪽 가장자리를 끌어 정한 높이(px). null이면 기본·크게 보기 높이를 쓴다.
+  const [dragHeight, setDragHeight] = useState(null);
+  const [resizing, setResizing] = useState(false);
+  const section = useRef(null);
   const thread = useRef(null);
   const input = useRef(null);
   const noticeId = useId();
@@ -237,6 +242,39 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
     node.style.height = `${Math.min(node.scrollHeight, phone ? 96 : 140)}px`;
   }, [draft, phone]);
 
+  const bounds = () => {
+    const node = section.current;
+    const parentTop = node?.offsetParent?.getBoundingClientRect().top ?? 0;
+    return dockHeightBounds({ viewportHeight: (node?.getBoundingClientRect().bottom ?? window.innerHeight) - parentTop, bottomPx: 0 });
+  };
+  const startResize = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const startY = event.clientY;
+    const startHeight = section.current.getBoundingClientRect().height;
+    const limits = bounds();
+    handle.setPointerCapture(event.pointerId);
+    setResizing(true);
+    const move = (moveEvent) => setDragHeight(resizeDockHeight(startHeight, startY, moveEvent.clientY, limits));
+    const end = () => {
+      setResizing(false);
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
+  const resizeByKey = (event) => {
+    const step = { ArrowUp: DOCK_KEY_STEP_PX, ArrowDown: -DOCK_KEY_STEP_PX }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const current = section.current.getBoundingClientRect().height;
+    setDragHeight(resizeDockHeight(current, 0, -step, bounds()));
+  };
+
   if (hidden || (sheetRaised && !expanded)) return null;
   const size = HEIGHTS[phone ? "phone" : "desktop"];
   const available = Boolean(assistant.available);
@@ -244,14 +282,23 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
   const width = phone ? "calc(100% - 16px)" : `min(760px, calc(${band} - 16px))`;
 
   return (
-    <section aria-label="도우미 대화" data-qa="assistant-dock" data-expanded={expanded ? "true" : "false"}
+    <section ref={section} aria-label="도우미 대화" data-qa="assistant-dock" data-expanded={expanded ? "true" : "false"}
       onKeyDown={(event) => { if (event.key === "Escape" && expanded) { event.stopPropagation(); open(false); } }}
-      className="pointer-events-auto absolute z-30 flex flex-col overflow-hidden rounded-card border border-hairline bg-surface-1 text-body text-ink shadow-popover transition-[height] duration-surface motion-reduce:transition-none"
+      className={cx("pointer-events-auto absolute z-30 flex flex-col overflow-hidden rounded-card border border-hairline bg-surface-1 text-body text-ink shadow-popover transition-[height] duration-surface motion-reduce:transition-none", resizing && "transition-none select-none")}
       style={{
         left: phone ? "8px" : `calc(${HUD_LEFT_PX}px + ${band} / 2)`, transform: phone ? undefined : "translateX(-50%)",
         bottom: bottom ?? (phone ? "104px" : "20px"), width,
-        height: expanded ? (maximized ? size.max : size.open) : "auto",
+        height: expanded ? (dragHeight ? `${dragHeight}px` : maximized ? size.max : size.open) : "auto",
       }}>
+      {expanded && (
+        // 위쪽 가장자리 끌기(아래 모서리는 고정). 키보드는 위·아래 화살표로 40px씩 바꾼다.
+        <div role="separator" aria-orientation="horizontal" aria-label="도우미 창 높이 조절" tabIndex={0} data-qa="assistant-resize"
+          aria-valuenow={Math.round(dragHeight ?? section.current?.getBoundingClientRect().height ?? 0)}
+          onPointerDown={startResize} onKeyDown={resizeByKey}
+          className={cx("group absolute inset-x-0 top-0 z-10 flex h-3 cursor-ns-resize touch-none justify-center pt-1", FOCUS_RING)}>
+          <span aria-hidden="true" className={cx("h-1 w-10 rounded-pill bg-hairline transition-colors group-hover:bg-ink-muted", resizing && "bg-ink-muted")} />
+        </div>
+      )}
       {expanded && (
         <header className="flex h-12 shrink-0 items-center gap-1 border-b border-hairline pl-4 pr-2">
           <Sparkles aria-hidden="true" className="h-4 w-4 text-primary" />
@@ -259,7 +306,7 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
           <Button size="sm" variant="ghost" iconOnly label="이전 대화" aria-expanded={historyOpen} icon={<History className="h-4 w-4" />} onClick={() => setHistoryOpen((value) => !value)} />
           <Button size="sm" variant="ghost" iconOnly label="새 대화" disabled={busy} icon={<SquarePen className="h-4 w-4" />} onClick={() => { assistant.newConversation(); setDraft(""); setHistoryOpen(false); }} />
           {assistant.sid && <Button size="sm" variant="ghost" iconOnly label="대화 삭제" disabled={busy} icon={<Trash2 className="h-4 w-4" />} onClick={() => assistant.remove()} />}
-          <Button size="sm" variant="ghost" iconOnly label={maximized ? "작게 보기" : "크게 보기"} icon={maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} onClick={() => setMaximized((value) => !value)} />
+          <Button size="sm" variant="ghost" iconOnly label={maximized ? "작게 보기" : "크게 보기"} icon={maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} onClick={() => { setDragHeight(null); setMaximized((value) => !value); }} />
           <Button size="sm" variant="ghost" iconOnly label="대화창 접기" icon={<ChevronDown className="h-4 w-4" />} onClick={() => open(false)} />
         </header>
       )}
