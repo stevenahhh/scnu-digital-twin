@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { D4_ROOF_SCENARIO_FIXTURE } from "../domain/fixtures/d4RoofScenarioFixture.mjs";
-import { addArray, createRoofEditorState, deleteSelectedArray, moveSelectedArray, summarizeLayout, undoLatestEdit, updateSelectedArray } from "./roofEditorState.mjs";
+import { addArray, clearArrays, createRoofEditorState, deleteSelectedArray, moveSelectedArray, placeNextArray, summarizeLayout, undoLatestEdit, updateSelectedArray } from "./roofEditorState.mjs";
 
 const fixture = () => structuredClone(D4_ROOF_SCENARIO_FIXTURE);
 
@@ -56,4 +56,23 @@ test("summary reports module count, panel area, and capacity", () => {
 
 test("malformed document fails explicitly instead of creating stale state", () => {
   assert.throws(() => createRoofEditorState({ scenarios: [] }), /옥상 편집기 데이터/);
+});
+
+test("auto placement clears the layout, then adds valid arrays one at a time until no slot is left", () => {
+  const original = createRoofEditorState(fixture());
+  let state = clearArrays(original);
+  assert.deepEqual(state.committedArrays, []);
+  assert.equal(state.canSave, false);
+  const counts = [];
+  for (let next = placeNextArray(state); next; next = placeNextArray(state)) {
+    state = next;
+    counts.push(state.committedArrays.length);
+    assert.deepEqual(state.violations, []);
+  }
+  assert.ok(counts.length >= 2, "at least two arrays fit on the D4 roof");
+  assert.deepEqual(counts, counts.map((_, index) => index + 1));
+  assert.equal(state.canSave, true);
+  assert.equal(placeNextArray(state), null);
+  // one undo goes back to the layout from before the auto placement
+  assert.deepEqual(undoLatestEdit(state).committedArrays, original.committedArrays);
 });

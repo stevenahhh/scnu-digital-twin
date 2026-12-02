@@ -20,6 +20,7 @@ const PANE_TITLE_ID = "d4-pane-title";
 // 내용 순서: 건물 단계는 동·층 장면과 사용 중인 강의실, 층 단계는 층 고르기 -> 강의실 -> 상세.
 // 설치 계획은 에너지 탭의 `배치 편집`으로 들어온 요청(scenarioId·installationPlanId)이 있거나,
 // allowInstallation일 때(관리자 Main) 건물 단계의 `옥상 태양광 배치` 버튼을 누르면 `배치 편집` 단계로 연다.
+// requestKey가 바뀌면(원격 명령으로 다시 연 요청) 같은 시나리오라도 배치 편집 단계로 돌아간다. autoPlaceKey는 편집기의 자동 배치를 한 번 실행한다.
 // 나가기는 Esc(한 번에 한 단계)나 브레드크럼·상위로뿐이다. 휠로 나가는 동작은 없다.
 export function D4SectionExperience({
   onClose,
@@ -34,6 +35,8 @@ export function D4SectionExperience({
   startInstallation = false,
   allowInstallation = false,
   returnFocusRef,
+  requestKey,
+  autoPlaceKey,
 }) {
   const [isPlanOpen, setIsPlanOpen] = useState(startInstallation);
   const [isPlanEditorOpen, setIsPlanEditorOpen] = useState(Boolean(scenarioId || installationPlanId));
@@ -64,7 +67,7 @@ export function D4SectionExperience({
     setIsPlanOpen(true);
     setActiveInstallationPlanId(installationPlanId ?? null);
     setIsPlanEditorOpen(true);
-  }, [installationPlanId, scenarioId]);
+  }, [installationPlanId, scenarioId, requestKey]);
 
   const toBuilding = () => {
     setIsPlanOpen(false);
@@ -196,6 +199,7 @@ export function D4SectionExperience({
                   onPlanSaved?.(plan);
                 }}
                 onBackToPlans={() => setIsPlanEditorOpen(false)}
+                autoPlaceKey={autoPlaceKey}
               />
             </div>
           ) : (
