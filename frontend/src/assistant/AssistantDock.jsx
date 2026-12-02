@@ -25,6 +25,10 @@ const TOOL_LABELS = {
   simulation_control: "시뮬레이션 제어", todo: "작업 목록",
 };
 const NOTICE = "질문과 답변은 외부 AI 서비스로 전송됩니다";
+// 정렬 기준: 바깥 여백 16px(px-4). 도우미 답변 본문은 아이콘 28px(h-7) + 간격 12px(gap-3) = 40px(ml-10) 열에서 시작하고,
+// 답변에 딸린 상태·오류·확인·작업 목록도 같은 열에 맞춘다. 사용자 말풍선은 반대쪽에서 같은 40px을 비운다.
+const ANSWER_COLUMN = "ml-10";
+const PANEL = "rounded-control bg-surface-2 p-3";
 // 접힌 입력 막대 높이. 펼치면 막대 위로 그 네 배만큼 대화창이 자란다(폰은 화면 비율로 따로 정한다).
 const BAR_PX = 76;
 // 데스크톱에서 하단 왼쪽 시간 카드(16~400px)와 오른쪽 카메라 단추 열(지도 오른쪽 끝에서 58px) 사이의 빈 띠 가운데에 둔다.
@@ -43,7 +47,7 @@ function ConfirmCard({ assistant }) {
   const many = items.length > 1;
   const roads = previewRoads(proposal).length;
   return (
-    <div role="group" aria-label="시뮬레이션 변경 확인" data-qa="assistant-confirm" className="mt-4 flex flex-col gap-3 rounded-card border border-primary/40 bg-surface-2 p-4">
+    <div role="group" aria-label="시뮬레이션 변경 확인" data-qa="assistant-confirm" className={cx(ANSWER_COLUMN, "flex flex-col gap-3 rounded-card border border-primary/40 bg-surface-2 p-4")}>
       <p className="font-semibold">{many ? `변경 ${items.length}건을 한 번에 확인합니다` : proposal.summary_ko}</p>
       {many && (
         <ul data-qa="assistant-confirm-items" className="flex flex-col gap-1 text-caption text-ink">
@@ -122,17 +126,19 @@ function CopyButton({ text }) {
 function Message({ message, last, assistant }) {
   if (message.role === "user") {
     return (
-      <li className="flex justify-end pl-12">
+      <li className="flex justify-end pl-10">
         <p className="whitespace-pre-wrap rounded-card bg-primary px-4 py-2 text-body text-on-primary [overflow-wrap:anywhere]">{message.text}</p>
       </li>
     );
   }
   const live = last && assistant.running;
   const tools = last ? assistant.tools : [];
+  // 답이 오기 전에 끝난 차례(오류, 중지)는 아이콘만 남기지 않는다. 오류는 대화 아래 같은 열에 따로 보인다.
+  if (!message.text && !live && tools.length === 0) return null;
   return (
     <li className="flex min-w-0 gap-3" data-qa="assistant-message">
-      <span aria-hidden="true" className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-primary"><Sparkles className="h-4 w-4" /></span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-primary"><Sparkles className="h-4 w-4" /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
         {tools.length > 0 && (
           <ul aria-label="도구 실행 상태" className="flex flex-wrap gap-1.5">
             {tools.map((tool) => (
@@ -164,8 +170,9 @@ function Message({ message, last, assistant }) {
 
 function HistoryList({ assistant, busy, onClose }) {
   return (
-    <div role="dialog" aria-label="대화 목록" className="absolute inset-x-3 top-12 bottom-24 z-10 overflow-y-auto rounded-card border border-hairline bg-surface-2 p-2 shadow-popover">
-      {assistant.sessions.length === 0 ? <p className="p-3 text-caption text-ink-muted">저장된 대화가 없습니다</p> : (
+    // 제목 버튼은 왼쪽 끝에 붙여 버튼 안쪽 여백(16px)으로 글자가 바깥 여백 16px 선에 오게 한다. 삭제 단추는 머리줄 단추처럼 오른쪽 8px에 둔다.
+    <div role="dialog" aria-label="대화 목록" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 pr-2">
+      {assistant.sessions.length === 0 ? <p className="px-4 py-3 text-caption text-ink-muted">저장된 대화가 없습니다</p> : (
         <ul className="flex flex-col">
           {assistant.sessions.map((item) => (
             <li key={item.session_id} className="flex min-w-0 items-center gap-1">
@@ -221,7 +228,7 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
     const observer = new ResizeObserver(() => { if (stick.current) node.scrollTop = node.scrollHeight; });
     observer.observe(content);
     return () => observer.disconnect();
-  }, [expanded]);
+  }, [expanded, historyOpen]);
 
   useLayoutEffect(() => {
     const node = input.current;
@@ -246,9 +253,9 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
         height: expanded ? (maximized ? size.max : size.open) : "auto",
       }}>
       {expanded && (
-        <header className="flex shrink-0 items-center gap-1 border-b border-hairline p-2 pl-4">
+        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-hairline pl-4 pr-2">
           <Sparkles aria-hidden="true" className="h-4 w-4 text-primary" />
-          <h2 className="mr-auto truncate text-body font-semibold">도우미</h2>
+          <h2 className="mr-auto truncate text-body font-semibold">{historyOpen ? "이전 대화" : "도우미"}</h2>
           <Button size="sm" variant="ghost" iconOnly label="이전 대화" aria-expanded={historyOpen} icon={<History className="h-4 w-4" />} onClick={() => setHistoryOpen((value) => !value)} />
           <Button size="sm" variant="ghost" iconOnly label="새 대화" disabled={busy} icon={<SquarePen className="h-4 w-4" />} onClick={() => { assistant.newConversation(); setDraft(""); setHistoryOpen(false); }} />
           {assistant.sid && <Button size="sm" variant="ghost" iconOnly label="대화 삭제" disabled={busy} icon={<Trash2 className="h-4 w-4" />} onClick={() => assistant.remove()} />}
@@ -257,31 +264,31 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
         </header>
       )}
       {expanded && historyOpen && <HistoryList assistant={assistant} busy={busy} onClose={() => setHistoryOpen(false)} />}
-      {expanded && (
+      {expanded && !historyOpen && (
         <div ref={thread} onScroll={(event) => { const node = event.currentTarget; stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; }}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-          <div className="flex min-h-full flex-col px-4 py-4">
+          <div className="flex min-h-full flex-col gap-4 p-4">
           {assistant.loading && <p role="status" className="text-caption text-ink-muted">대화를 불러오는 중입니다</p>}
           {!hasConversation && !assistant.loading && (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
               <Sparkles aria-hidden="true" className="h-6 w-6 text-primary" />
               <p>캠퍼스 날씨, 건물 상태, 통제 구간을 물어보세요.</p>
             </div>
           )}
-          <ol aria-label="대화 내용" className="flex min-w-0 flex-col gap-5">
+          <ol aria-label="대화 내용" className="flex min-w-0 flex-col gap-4 empty:hidden">
             {assistant.messages?.map((message, index) => (
               <Message key={index} message={message} last={index === assistant.messages.length - 1} assistant={assistant} />
             ))}
           </ol>
           {assistant.todo?.length > 0 && (
-            <ul aria-label="작업 목록" className="mt-4 flex flex-col gap-1 rounded-control bg-surface-2 p-3 text-caption">
+            <ul aria-label="작업 목록" className={cx(ANSWER_COLUMN, PANEL, "flex flex-col gap-1 text-caption")}>
               {assistant.todo.map((item, index) => <li key={index}>{item.done ? "완료" : "진행 예정"} · {item.text}</li>)}
             </ul>
           )}
-          {assistant.status && !assistant.running && <p role="status" className="mt-3 text-caption text-ink-muted">{assistant.status}</p>}
+          {assistant.status && !assistant.running && <p role="status" className={cx(ANSWER_COLUMN, "text-caption text-ink-muted")}>{assistant.status}</p>}
           {assistant.pendingConfirm && assistant.role === "admin" && <ConfirmCard assistant={assistant} />}
           {assistant.error && (
-            <div className="mt-4 flex flex-col items-start gap-2 rounded-control bg-surface-2 p-3">
+            <div className={cx(ANSWER_COLUMN, PANEL, "flex flex-col items-start gap-2")}>
               <p role="alert">{assistant.error}</p>
               <Button size="sm" disabled={busy} onClick={assistant.retry}>다시 연결</Button>
             </div>
@@ -317,7 +324,7 @@ export function AssistantDock({ assistant, mode = "desktop", insetRight = "0px",
           : <Button type="submit" variant="primary" iconOnly label="전송" disabled={busy || !available || !draft.trim()} icon={<ArrowUp className="h-4 w-4" />} />)}
         {expanded && phone && <Button size="sm" variant="ghost" iconOnly label="닫기" icon={<X className="h-4 w-4" />} onClick={() => open(false)} />}
       </form>
-      <p id={noticeId} className={cx("px-5 pb-2 text-caption text-ink-muted", !expanded && available && "sr-only")}>
+      <p id={noticeId} className={cx("px-4 pb-2 text-caption text-ink-muted", !expanded && available && "sr-only")}>
         {NOTICE}
       </p>
     </section>
