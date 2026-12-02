@@ -119,16 +119,17 @@ test("the form store shows the latest request until it closes or its time runs o
 });
 
 test("the entrance walks along the walkway to the door in five seconds and then disappears", () => {
-  // Measured from campus-v2.glb BLD_D4 vertices in simulation coordinates: the north end face (stair-tower front) runs
-  // from (10.19, 54.49) to (20.71, 51.75), so its midpoint is (15.45, 53.12) and its outward normal (0.252, 0.968).
-  // The old door ENT_D4_E1 (16.83, 19.62) faced -z; this face is the opposite one.
-  assert.deepEqual(D4_DOOR, { x: 15.45, z: 53.12 });
+  // The user placed the entrance at the centre of the lab wing face across the passage from the faculty-wing door
+  // ENT_D4_E1 (16.83, 19.62). data/building-forms.json BLD_D4 masses[0] has that face from (-11.67, 5.95) to
+  // (13.97, -0.9) in simulation coordinates: midpoint (1.15, 2.53), outward (passage-side) normal (0.258, 0.966).
+  assert.deepEqual(D4_DOOR, { x: 1.15, z: 2.53 });
   const out = { x: D4_APPROACH.x - D4_DOOR.x, z: D4_APPROACH.z - D4_DOOR.z };
   const length = Math.hypot(out.x, out.z);
-  assert.ok(Math.abs(out.x / length - 0.252) < 0.005 && Math.abs(out.z / length - 0.968) < 0.005);
+  assert.ok(Math.abs(out.x / length - 0.258) < 0.005 && Math.abs(out.z / length - 0.966) < 0.005);
   const path = entrancePath(D4_DOOR, D4_APPROACH, 11);
   assert.ok(Math.abs(Math.hypot(path.start.x - path.door.x, path.start.z - path.door.z) - 11) < 1e-9);
-  // the start lies north of the face, on open ground, and the walker ends a step inside the building
+  // the start lies in the passage north of the face, short of the faculty wing, and the walker ends a step inside
+  assert.ok(path.start.z < 19);
   assert.ok(path.start.z > path.door.z && path.inside.z < path.door.z);
   assert.equal(ENTRANCE_MS, 5000);
   const first = entranceFrame(path, 0);
