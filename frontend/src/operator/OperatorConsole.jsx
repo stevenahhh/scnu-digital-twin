@@ -70,8 +70,9 @@ export function OperatorConsole() {
   const [dialog, setDialog] = useState(null);
   const ok = link.state === "ok";
   const check = checkSummary(link.check);
+  // HUD는 지도 클릭을 통과시키므로(pointer-events-none) 더보기 메뉴처럼 이 영역만 다시 클릭을 받는다.
   return (
-    <>
+    <div className="pointer-events-auto relative inline-block">
       <Popover
         label="조작 대시보드"
         role="menu"
@@ -113,6 +114,6 @@ export function OperatorConsole() {
       </Popover>
       <GuestbookWriteDialog open={dialog === "write"} client={client} onClose={() => setDialog(null)} />
       <GuestbookManageDialog open={dialog === "manage"} client={client} onClose={() => setDialog(null)} onWrite={() => setDialog("write")} />
-    </>
+    </div>
   );
 }
