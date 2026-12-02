@@ -5749,7 +5749,7 @@
       "id": "RZ-065",
       "properties": {
         "FEATURE_ID": "RZ-065",
-        "ZONE_NAME": "생명대1호관4길",
+        "ZONE_NAME": "생명대 1호관",
         "SOURCE": "road_zone_sketchup.dxf",
         "CRS_SOURCE": "EPSG:5179",
         "CRS_OUTPUT": "EPSG:4326"
