@@ -113,6 +113,7 @@ function RoomButtonList({ rooms, roomUsageById, selectedRoomId, onSelectRoom }) 
 // D4 층의 강의실 고르기(패인의 층 단계): 동·층 선택 -> 강의실(장면 또는 폰의 버튼 목록) -> 고른 강의실 상세.
 // 제목과 돌아가기는 패인 머리(브레드크럼·상위로) 하나뿐이다.
 export function D4RoomGridSelect({
+  sceneDate,
   building,
   wing,
   floor,
@@ -154,8 +155,8 @@ export function D4RoomGridSelect({
         </p>
       ) : (
         <>
-          <div data-qa="d4-room-grid" className="h-[40vh] min-h-[220px] w-full max-sm:hidden">
-            <D4RoomGridScene rooms={rooms} roomUsageById={roomUsageById} selectedRoomId={selectedRoom?.id} onSelectRoom={onSelectRoom} />
+          <div data-qa="d4-room-grid" className="w-full">
+            <D4RoomGridScene wingId={wing.id} floor={floor} sceneDate={sceneDate} rooms={rooms} roomUsageById={roomUsageById} selectedRoomId={selectedRoom?.id} onSelectRoom={onSelectRoom} />
           </div>
           <RoomButtonList rooms={rooms} roomUsageById={roomUsageById} selectedRoomId={selectedRoom?.id} onSelectRoom={onSelectRoom} />
         </>

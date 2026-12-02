@@ -258,6 +258,7 @@ function Dashboard() {
         onPaneExit={flow.exitD4Section}
         pane={!isCampus && (
           <MainD4Pane
+            sceneDate={clock.sunDate}
             flow={flow} selection={selection} plans={plans} camera={camera} phone={viewportMode === "phone"}
           />
         )}
