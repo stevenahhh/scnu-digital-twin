@@ -58,13 +58,22 @@ WEATHER_API_URL=http://127.0.0.1:8000
 | `jaywalking_probability`, `probability_caps` | 0.01, 없음 | 0, 무단횡단·역주행 0 | 행동 프로파일의 확률(예: 학생 0.02)까지 0으로 누릅니다. |
 | `car.aggressive_ratio`, `scooter.aggressive_ratio` | 프로파일 가중치(0.15) | 0 | 공격적 프로파일(짧은 차간 거리, 낮은 양보)을 뽑지 않습니다. |
 
-측정(내부 엔진, dt 0.1초, 시뮬레이션 10분, 화면 토스트 대상인 danger 또는 COLLISION 이벤트 수):
-`normal`은 2분에 danger 181건(10분 환산 약 900건)이고 `exhibition_calm`은 seed 42에서 3건, seed 7에서 8건입니다.
-자동차 3대에서는 12~13건이었습니다. 이벤트가 0이 되지는 않으므로 사고 알림 기능은 계속 실제로 동작합니다.
-남는 danger는 대부분 차량과 보행자가 나란히 지나는 공유 도로(`shared_path`, 예: RD_028)에서 나옵니다. 보행자가
-멈춘 차량 앞에서 양보하도록 하는 방식은 시험해 보니 보행자와 차량이 서로 기다리며 이벤트가 오히려 수백 배로 늘어났습니다.
-대시보드는 danger와 COLLISION 이벤트만 토스트로 알리고, 4초 안에 오는 이벤트는 하나로 합칩니다
-(`frontend/src/simulation/utils/riskToastCore.mjs`). 모두 시뮬레이션 결과이며 실제 사고가 아닙니다.
+대시보드 토스트(`frontend/src/simulation/utils/riskToastCore.mjs`)는 실제 사고(`safety_event: COLLISION`, 모양 겹침)만
+알립니다. 같은 장소(`location_id`)의 사고는 5분 동안 다시 알리지 않고, 4초 안에 다른 곳에서 연달아 나면
+토스트 하나로 합칩니다. 아차사고와 상충은 위험 단계여도 관리자 패널의 이벤트 목록에만 나옵니다.
+
+측정(내부 엔진을 dt 0.1초로 실시간보다 빠르게 돌려 시뮬레이션 30분씩, seed 42·7):
+
+| 조건 | 시간당 토스트 |
+| --- | --- |
+| `normal`, danger 또는 COLLISION 알림 | 약 5,400건(2분에 danger 181건) |
+| `exhibition_calm`, danger 또는 COLLISION, 장소별 5분 | 14~20건 |
+| `exhibition_calm`, COLLISION만, 장소별 5분(적용값) | 4~12건 |
+
+사고가 0이 되지는 않으므로 알림 기능은 계속 실제로 동작합니다. 남는 위험 이벤트는 대부분 차량과
+보행자가 나란히 지나는 공유 도로(`shared_path`, 예: RD_028)에서 나옵니다. 보행자가 멈춘 차량 앞에서
+양보하도록 하는 방식은 시험해 보니 보행자와 차량이 서로 기다리며 이벤트가 오히려 수백 배로 늘어 쓰지 않았습니다.
+모든 값은 시뮬레이션 결과이며 실제 사고가 아닙니다.
 
 ## API
 
