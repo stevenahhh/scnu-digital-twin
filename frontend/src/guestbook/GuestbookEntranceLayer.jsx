@@ -7,23 +7,64 @@ import { simulationToThree } from "../simulation/utils/coordinateTransform";
 import { prefersReducedMotion } from "../camera/useFlyTo.mjs";
 import { scriptedCamera } from "../camera/scriptedCamera.mjs";
 import { entranceFrame, entrancePath, liftedView } from "./entrance.mjs";
-import { VISITOR_CLIPS, pickVisitorCharacter } from "./visitorCharacters.mjs";
+import { VISITOR_CLIPS, moveSkinUvs, paintSkinAtlas, pickVisitorCharacter, visitorSkinColumn } from "./visitorCharacters.mjs";
 import { entranceQueue, useCurrentEntrance } from "./entranceQueue.mjs";
 
 // 캐릭터 키(m)와 카메라 구도(m). 장면 단위로는 coordinateConfig.scale을 곱한다.
+// 북쪽 끝면 앞은 큰 나무(수관 밑면 높이 약 2.2 m)가 덮고 있어 위에서 내려다보면 캐릭터가 가려진다. 카메라는 수관 아래 눈높이에 둔다.
+// 높이는 CityModel의 지면 여유(CAMERA_GROUND_CLEARANCE, 약 2.4 m)보다 높아야 하고, 문에서는 건물 위로 올려 잡은
+// 지면 격자 한 칸(약 6.4 m)보다 멀어야 한다. 그렇지 않으면 그 보정이 매 프레임 카메라를 지붕 높이로 들어 올려 이름표가 어긋난다.
 const VISITOR_HEIGHT_M = 2.2;
-const SHOT_FROM_DOOR_M = 1;
-const SHOT_UP_M = 9;
-const SHOT_SIDE_M = 16;
+const SHOT_FROM_DOOR_M = 7;
+const SHOT_UP_M = 2.6;
+const SHOT_SIDE_M = 11;
 const CAMERA_FLY_MS = 900;
 const FOLLOW_RATE = 2.5;
 // 이름표는 머리 뼈(Kenney 리그의 head) 위로, 발에서 머리 뼈까지 높이의 이 비율만큼 띄운다(큰 머리를 넘긴다).
 const LABEL_ABOVE_HEAD = 1.1;
 const headWorld = new THREE.Vector3();
 
+// 피부색을 칠한 팔레트 사본. 캐릭터 텍스처(useGLTF 캐시에 있는 것)마다 한 번만 만들고 방문객들이 같이 쓴다.
+const skinAtlases = new WeakMap();
+function skinAtlas(map) {
+  if (!map?.image) return map;
+  let atlas = skinAtlases.get(map);
+  if (!atlas) {
+    atlas = map.clone();
+    atlas.source = new THREE.Source(paintSkinAtlas(map.image, document.createElement("canvas")));
+    atlas.needsUpdate = true;
+    skinAtlases.set(map, atlas);
+  }
+  return atlas;
+}
+
+// 머리·손의 피부 정점을 칠한 칸으로 옮긴다. 지오메트리는 원본 GLB와 공유하므로 복제본에서 바꾼다.
+function applySkinTone(mesh, column) {
+  if (column === undefined || !mesh.isSkinnedMesh) return false;
+  mesh.geometry = mesh.geometry.clone();
+  const uv = mesh.geometry.getAttribute("uv");
+  const joints = mesh.geometry.getAttribute("skinIndex");
+  const weights = mesh.geometry.getAttribute("skinWeight");
+  const four = (attribute, i) => [attribute.getX(i), attribute.getY(i), attribute.getZ(i), attribute.getW(i)];
+  const moved = moveSkinUvs({
+    count: uv.count,
+    uv: (i) => [uv.getX(i), uv.getY(i)],
+    setUv: (i, u, v) => uv.setXY(i, u, v),
+    joints: (i) => four(joints, i),
+    weights: (i) => four(weights, i),
+    boneNames: mesh.skeleton.bones.map((bone) => bone.name),
+  }, column);
+  if (moved > 0) {
+    uv.needsUpdate = true;
+    mesh.material.map = skinAtlas(mesh.material.map);
+  }
+  return true;
+}
+
 // 한 명의 입장(5초): 경로 옆 구도로 카메라를 옮기고, 캐릭터가 걸어 정문으로 들어가 사라진 뒤 카메라를 되돌린다.
 function VisitorEntrance({ visit, coordinateConfig, resolveHeight, controlsRef, onDone }) {
-  const gltf = useGLTF(pickVisitorCharacter(visit.gender, visit.seed));
+  const url = pickVisitorCharacter(visit.gender, visit.seed);
+  const gltf = useGLTF(url);
   const scale = coordinateConfig.scale ?? 1;
   const path = useMemo(() => entrancePath(), []);
   const toScene = useCallback((point) => {
@@ -31,12 +72,15 @@ function VisitorEntrance({ visit, coordinateConfig, resolveHeight, controlsRef, 
     return new THREE.Vector3(p.x, resolveHeight(p), p.z);
   }, [coordinateConfig, resolveHeight]);
 
-  const { model, mixer, height, materials, head } = useMemo(() => {
+  const { model, mixer, height, materials, geometries, head } = useMemo(() => {
     const root = cloneSkinned(gltf.scene);
     const owned = [];
+    const ownedGeometries = [];
+    const skinColumn = visitorSkinColumn(url);
     root.traverse((object) => {
       if (!object.isMesh) return;
       object.material = object.material.clone();
+      if (applySkinTone(object, skinColumn)) ownedGeometries.push(object.geometry);
       // 페이드는 반투명 대신 alphaHash(디더링)로 한다. 반투명 정렬은 D4 유리와 엇갈리고 팔다리가 몸 너머로 비쳐 보인다.
       // 교통 에이전트처럼 해 그림자 맵에는 그리지 않는다(그림자 다시 굽기에 굳어 남지 않게).
       object.material.transparent = false;
@@ -51,22 +95,23 @@ function VisitorEntrance({ visit, coordinateConfig, resolveHeight, controlsRef, 
     const animation = new THREE.AnimationMixer(root);
     const clip = (name) => THREE.AnimationClip.findByName(gltf.animations, name);
     animation.clipAction(clip(VISITOR_CLIPS.walk) ?? gltf.animations[0]).play();
-    return { model: root, mixer: animation, height: VISITOR_HEIGHT_M * scale, materials: owned, head: root.getObjectByName("head") };
-  }, [gltf, scale]);
+    return { model: root, mixer: animation, height: VISITOR_HEIGHT_M * scale, materials: owned, geometries: ownedGeometries, head: root.getObjectByName("head") };
+  }, [gltf, scale, url]);
 
   const shot = useMemo(() => {
     const start = toScene(path.start);
     const door = toScene(path.door);
     const along = door.clone().sub(start).setY(0).normalize();
     const side = new THREE.Vector3(along.z, 0, -along.x);
-    // side는 걸어가는 방향의 왼쪽(건물 쪽)이다. 정문 바로 앞, 건물 반대편(-side)에서 다가오는 캐릭터를 비스듬히 마주본다: 얼굴과 들어갈 문이 함께 보인다.
+    // side는 걸어가는 방향의 왼쪽이다. 북쪽 끝면 앞에서 왼쪽(동쪽)은 도로로 트여 있고 오른쪽(서쪽)은 숲이다.
+    // 카메라는 왼쪽 앞 눈높이에서 다가오는 캐릭터를 비스듬히 마주본다. 얼굴과 들어갈 면이 함께 보인다.
     const target = start.clone().lerp(door, 0.5).add(new THREE.Vector3(0, height * 0.5, 0));
     const position = door.clone()
       .addScaledVector(along, -SHOT_FROM_DOOR_M * scale)
-      .addScaledVector(side, -SHOT_SIDE_M * scale)
-      .add(new THREE.Vector3(0, SHOT_UP_M * scale, 0));
+      .addScaledVector(side, SHOT_SIDE_M * scale);
+    position.y = resolveHeight(position) + SHOT_UP_M * scale;
     return { target, position, heading: Math.atan2(along.x, along.z) };
-  }, [height, path, scale, toScene]);
+  }, [height, path, resolveHeight, scale, toScene]);
 
   const clock = useRef({ elapsed: 0, from: null, back: null, backElapsed: 0, finished: false });
   const labelRef = useRef(null);
@@ -86,7 +131,8 @@ function VisitorEntrance({ visit, coordinateConfig, resolveHeight, controlsRef, 
     mixer.stopAllAction();
     mixer.uncacheRoot(model);
     materials.forEach((material) => material.dispose());
-  }, [materials, mixer, model]);
+    geometries.forEach((geometry) => geometry.dispose());
+  }, [geometries, materials, mixer, model]);
 
   useFrame((state, delta) => {
     const controls = controlsRef?.current;
