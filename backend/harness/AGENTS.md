@@ -12,8 +12,22 @@ TIMELY_API_KEY=... .venv/bin/python -m uvicorn harness.main:app --app-dir backen
 
 The key comes from the timely-scnu credential. Pass it through the process
 environment only. `GET /health` shows `llm` (`ready`/`key_missing`) and `eval`
-(`on` where macOS `sandbox-exec` exists, else `off`; there is no unsandboxed
-fallback).
+(`on` where macOS `sandbox-exec` or a working Linux `bwrap` exists, else `off`;
+there is no unsandboxed fallback).
+
+Linux (x86_64) needs bubblewrap. Ubuntu 24.04 restricts unprivileged user
+namespaces, so bwrap also needs an AppArmor profile that grants `userns`:
+
+```bash
+sudo apt-get install -y bubblewrap
+printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\n' | sudo tee /etc/apparmor.d/bwrap
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
+```
+
+The Linux jail sees `/usr` read-only, the session dir at `/work` and the
+reference corpus at `/ref`; `/home` and `/root` are mode-0 and `/tmp` is
+read-only, every namespace is unshared, and a seccomp filter denies fork and
+socket creation. `backend/tests/test_harness_sandbox.py` runs on both systems.
 
 ## LAYOUT
 
@@ -24,7 +38,7 @@ fallback).
 | `timely.py` | Timely `llm-completion` client (SDK auth JWT, SSE, checkpoint resume) |
 | `prefix.py`, `prefix/` | Frozen role prefixes (instructions + tool schemas); golden test pins them |
 | `sessions.py` | Owner keys, journals, budgets, retention; `store.get(owner, id)` is the only accessor |
-| `sandbox.py` | Persistent per-session Python kernel under a deny-default sandbox profile |
+| `sandbox.py` | Persistent per-session Python kernel: macOS `sandbox-exec` profile or Linux bubblewrap + seccomp |
 | `mcp_client.py` | In-memory `mcp.Client` to `backend/twin_mcp`, role allowlists, bearer in `meta` |
 | `truncate.py`, `tools/` | Output caps with spill files, `read`/`search`, `todo` |
 | `guard.py` | Appends missing 추정/저장된 기상 데이터/샘플 데이터/시뮬레이션 시나리오 labels |

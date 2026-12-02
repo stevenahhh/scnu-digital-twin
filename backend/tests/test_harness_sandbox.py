@@ -10,7 +10,7 @@ from harness.sandbox import EvalKernel, eval_status, sandbox_available
 
 pytestmark = [
     pytest.mark.anyio,
-    pytest.mark.skipif(not sandbox_available(), reason="eval sandbox needs macOS sandbox-exec"),
+    pytest.mark.skipif(not sandbox_available(), reason="eval sandbox needs macOS sandbox-exec or Linux bubblewrap"),
 ]
 
 REPO_FILE = Path(__file__).resolve().parents[2] / "AGENTS.md"
