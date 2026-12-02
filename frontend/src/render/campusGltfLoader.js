@@ -1,3 +1,4 @@
+import { libraryPlazaLoader } from "./libraryPlazaLoader.mjs";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
 // KTX2 (KHR_texture_basisu) 텍스처를 campus-v2.glb 로더에 붙인다. Basis 트랜스코더는 public/basis/에서 받는다(CDN 없음).
@@ -15,5 +16,6 @@ function sharedKtx2Loader() {
 }
 
 export function extendCampusLoader(loader) {
+  loader.register(libraryPlazaLoader);
   loader.setKTX2Loader(sharedKtx2Loader());
 }
