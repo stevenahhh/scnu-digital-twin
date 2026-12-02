@@ -16,6 +16,7 @@ import { inspectDoor } from "./qa/facadeMesh.mjs";
 import { DEFAULT_SHEET, openSheet } from "./lib/ngiiSheet.mjs";
 import { withKnownRoadGaps } from "./qa/roadInventory.mjs";
 import { renderPorts } from "./qa/renderPorts.mjs";
+import { CHROME } from "../perf/lib/chromePath.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FRONTEND = resolve(HERE, "../..");
@@ -124,8 +125,7 @@ async function render(candidate, identity) {
 try {
   const missing = [];
   for (const binary of ["node", "basisu", "uv"]) if (!Bun.which(binary)) missing.push(`tool:${binary}`);
-  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (!existsSync(chrome)) missing.push(chrome);
+  if (!existsSync(CHROME)) missing.push(CHROME);
   if (!existsSync(DEFAULT_SHEET)) missing.push(DEFAULT_SHEET);
   for (const [kind, file] of [["entrances", "buildings/entrances.json"],
     ["site-detail", "photo/site-detail-anchors.json"], ["free-standing", "free-standing-vr.json"]]) {

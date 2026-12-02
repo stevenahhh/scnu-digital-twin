@@ -59,6 +59,7 @@ build outputs when mapping product code.
 | Lane and sidewalk keeping | `backend/simulation/surface_keeper.py` | Clamps agents to road/walkable polygons per travel direction |
 | Road and building restrictions | `backend/simulation/restriction_manager.py`, `frontend/src/restrictions/` | `RD_*` closures reroute agents, `BLD_*` alerts; kept in memory |
 | Guestbook and operator console | `weather/api/guestbook.py`, `frontend/src/operator/` (dashboard: `operator.html` -> `src/operator/app/`), `frontend/src/guestbook/`, `frontend/src/live/` | Operator Mac drives every open screen over SSE; `student_id` UNIQUE in SQLite; entrance scene uses Kenney CC0 characters in `frontend/public/characters/` |
+| Idle airshot | `frontend/src/idle/` | 5 min without input (or operator `screen.idle`): 1 s crossfade to a looping drone orbit; one click on the map ends it |
 | Safety-report PoC | `TrafficSafety/` | Separate OCR/NLP/Streamlit PoC |
 
 ## CODE MAP
@@ -129,6 +130,7 @@ Every command runs from the repository root. Python commands call the shared
 python3 -m venv .venv
 .venv/bin/python -m pip install -r weather/requirements.txt
 .venv/bin/python -m pip install -r backend/simulation/requirements.txt
+.venv/bin/python -m pip install -r backend/harness/requirements.txt
 .venv/bin/python -m pip install -r car_vision_model/requirements_server.txt
 bun install --cwd frontend
 ```
@@ -136,6 +138,7 @@ bun install --cwd frontend
 py -m venv .venv
 .venv\Scripts\python.exe -m pip install -r weather\requirements.txt
 .venv\Scripts\python.exe -m pip install -r backend\simulation\requirements.txt
+.venv\Scripts\python.exe -m pip install -r backend\harness\requirements.txt
 .venv\Scripts\python.exe -m pip install -r car_vision_model\requirements_server.txt
 bun install --cwd frontend
 ```
@@ -222,7 +225,7 @@ Guestbook and operator channel (`weather/api/guestbook.py`, weather process):
   `bun run --cwd frontend dev:operator` (port 5174, opens `/operator.html`). It
   replaces the old in-scene console and sends guestbook, ping and
   `POST /live/command` requests (assistant, camera preset, panel tab, building,
-  D4 rooftop, screen reset) to every open public screen.
+  D4 rooftop, screen reset, idle airshot) to every open public screen.
 - It works only in a dev server started with `frontend/.env.development.local`
   (git-ignored) holding `VITE_OPERATOR_KEY` and `VITE_OPERATOR_API_URL`; without
   them the page says so and sends nothing. Tests and `vite build` never read that

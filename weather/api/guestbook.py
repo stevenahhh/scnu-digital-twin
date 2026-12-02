@@ -54,7 +54,7 @@ FORM_TTL_S = 300
 # Remote UI commands the operator may send to the public screens. Each kind has a handler on the screen side.
 REMOTE_COMMANDS = frozenset({
     "assistant.open", "assistant.close", "assistant.ask",
-    "camera.preset", "panel.tab", "building.select", "energy.rooftop", "screen.reset",
+    "camera.preset", "panel.tab", "building.select", "energy.rooftop", "screen.reset", "screen.idle",
 })
 COMMAND_ARGS_MAX_BYTES = 2000
 

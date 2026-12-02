@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from harness.config import DEFAULT_TOOL_CAP, EVAL_TOOL_CAP
-from harness.tools.files import InvalidPath
+from harness.tools.files import DIRECTORY_DESCRIPTORS, InvalidPath
 
 
 def truncate(
@@ -22,15 +22,18 @@ def truncate(
         raise InvalidPath(str(spill))
     spill.mkdir(parents=True, exist_ok=True)
     name = f"{round}-{call_id}.txt"
-    descriptor = os.open(spill, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        file_descriptor = os.open(
-            name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600, dir_fd=descriptor,
-        )
-    finally:
-        os.close(descriptor)
-    with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:
-        stream.write(text)
+    if DIRECTORY_DESCRIPTORS:
+        descriptor = os.open(spill, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            file_descriptor = os.open(
+                name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600, dir_fd=descriptor,
+            )
+        finally:
+            os.close(descriptor)
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:
+            stream.write(text)
+    else:
+        (spill / name).write_text(text, encoding="utf-8")
     head, tail = int(cap * 0.60), int(cap * 0.25)
     marker = f"[truncated: showing {head + tail:,} of {len(text):,} chars; full output: spill/{name}]"
     return f"{text[:head]}\n{text[-tail:]}\n{marker}"

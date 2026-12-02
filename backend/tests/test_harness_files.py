@@ -26,7 +26,7 @@ def test_read_pages_lines_and_reference_corpus(files: FileTools) -> None:
 
 
 def test_read_enforces_character_cap(files: FileTools, tmp_path: Path) -> None:
-    (tmp_path / "work/out/long.txt").write_text("가" * 9000)
+    (tmp_path / "work/out/long.txt").write_text("가" * 9000, encoding="utf-8")
     assert files.read("out/long.txt") == "가" * 6000
 
 

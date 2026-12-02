@@ -53,6 +53,8 @@ import { useRoadControlCamera } from "./camera/useRoadControlCamera.mjs";
 import { RoadControlHint } from "./restrictions/RoadControlHint.jsx";
 import { useRestrictionPreviewSync } from "./restrictions/useRestrictionPreview.mjs";
 import { useScreenCommands } from "./live/screenCommands.mjs";
+import { useIdleAirshot } from "./idle/useIdleAirshot.mjs";
+import { AirshotLayer } from "./idle/AirshotLayer.jsx";
 
 const ROOT_CLASS = "dashboard-root relative h-dvh w-screen overflow-clip bg-canvas text-ink";
 const D4_PRESET = CAMERA_PRESETS.find((preset) => preset.id === D4_PRESET_ID);
@@ -171,6 +173,11 @@ function Dashboard() {
     pickBuilding: handleSearchPick, openRoofEditor: openRecommendation,
     closeOverlays: () => { comparison.setOpen(false); presentation.exit(); },
   });
+  // 대기 화면: 5분 동안 입력이 없거나 조작 대시보드의 `대기모드로 들어가기`가 오면 드론 카메라가 캠퍼스를 돈다.
+  const airshot = useIdleAirshot({
+    controlsRef: orbitControlsRef, canvasStateRef, camera,
+    onEnter: () => { if (!isCampus) flow.exitD4Section(); },
+  });
   // 인스펙터 제목: 고른 건물의 레지스트리 이름, 없으면 클릭한 메시의 이름.
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = comparison.open ? (
@@ -242,6 +249,7 @@ function Dashboard() {
           restrictions: restrictions.items,
         }}
       />
+      <AirshotLayer airshot={airshot} />
       {isCampus && !presentation.presenting && <ModelEditorPanel />}
       {isSceneLoading && <SceneLoadingNotice key={sceneAttempt} insetRight={mapInsetRight} onRetry={retryScene} />}
       {isCampus && !presentation.presenting && <RoadControlHint insetRight={mapInsetRight} />}

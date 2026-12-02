@@ -237,6 +237,15 @@ def test_remote_commands_need_the_operator_key_and_a_known_kind(api) -> None:
     assert api.post("/live/command", json={"kind": "assistant.ask", "args": big}, headers=OPERATOR).status_code == 422
 
 
+def test_the_operator_can_send_every_screen_into_the_idle_airshot(api) -> None:
+    queue = guestbook.BROKER.subscribe("viewer-idle")
+    sent = api.post("/live/command", json={"kind": "screen.idle"}, headers=OPERATOR)
+    assert sent.status_code == 200
+    event = queue.get_nowait()
+    assert event["type"] == "ui.command"
+    assert event["data"]["kind"] == "screen.idle" and event["data"]["args"] == {}
+
+
 def test_a_remote_command_reaches_every_screen_once(api) -> None:
     first, second = guestbook.BROKER.subscribe("viewer-a"), guestbook.BROKER.subscribe("viewer-b")
     sent = api.post("/live/command", json={"kind": "assistant.ask", "args": {"text": "지금 캠퍼스 날씨"}}, headers=OPERATOR)

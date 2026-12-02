@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { BookOpenText, BookX, Bot, Camera, House, ListChecks, MessageSquareOff, MessageSquareText, PanelsTopLeft, RefreshCw, Send, Sun, Wifi } from "lucide-react";
+import { BookOpenText, BookX, Bot, Camera, House, ListChecks, MessageSquareOff, MessageSquareText, PanelsTopLeft, Plane, RefreshCw, Send, Sun, Wifi } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +24,7 @@ import {
   cameraPreset,
   energyRooftop,
   panelTab,
+  screenIdle,
   screenReset,
 } from "./operatorCommands.mjs";
 import { STATUS_POLL_MS, useOperatorLink } from "./useOperatorLink.mjs";
@@ -187,8 +188,10 @@ function OperatorDashboard() {
                 onClick={() => send("screen", `building-${building.id}`, buildingSelect(building.id))}>{building.name}</Button>
             ))}
           </ButtonRow>
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button icon={icon(House)} {...actionProps("screen-reset")} onClick={() => send("screen", "screen-reset", screenReset())}>처음 화면으로</Button>
+            <Button icon={icon(Plane)} title="드론 카메라가 캠퍼스를 도는 대기 화면. 공인 화면을 한 번 누르면 끝납니다"
+              {...actionProps("screen-idle")} onClick={() => send("screen", "screen-idle", screenIdle())}>대기모드로 들어가기</Button>
           </div>
         </Section>
 

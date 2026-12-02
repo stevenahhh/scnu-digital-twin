@@ -34,6 +34,8 @@ const command = (kind, args = {}) => ({ kind, args });
 export const assistantOpen = () => command("assistant.open");
 export const assistantClose = () => command("assistant.close");
 export const screenReset = () => command("screen.reset");
+// 대기 화면(드론 에어샷)으로 바로 들어간다. 화면 쪽 처리기는 idle/useIdleAirshot.mjs다.
+export const screenIdle = () => command("screen.idle");
 
 // 빈 질문은 보내지 않는다(null).
 export function assistantAsk(text) {

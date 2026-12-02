@@ -4,6 +4,7 @@ import { remoteCommands } from "./remoteCommands.mjs";
 
 // 조작 대시보드의 원격 명령 중 화면(카메라, 패널, 건물 선택, 에너지 옥상, 초기화)을 움직이는 것들.
 // 도우미 명령(assistant.open/close/ask)은 AssistantDock이 직접 처리한다. 대화창의 펼침과 입력은 그 컴포넌트 안에 있다.
+// 대기 화면 명령(screen.idle)은 idle/useIdleAirshot.mjs가 처리한다.
 // 잘못된 인자는 예외로 거절한다. 레지스트리(remoteCommands.run)가 그 명령만 실패로 돌려주고 연결은 그대로 둔다.
 export const SCREEN_COMMAND_KINDS = Object.freeze(["camera.preset", "panel.tab", "building.select", "energy.rooftop", "screen.reset"]);
 // 에너지 탭의 D4 옥상 편집기가 여는 기본 시나리오(RoofEditor와 서버 시드의 D4-scenario-south-2x8).
