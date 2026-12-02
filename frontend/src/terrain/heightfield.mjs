@@ -5,6 +5,8 @@
 // b = (i + 1, j), c = (i, j + 1), d = (i + 1, j + 1)), so "triangle" sampling reproduces the rendered surface;
 // "bilinear" is the smooth alternative. Heights are the generator's terrain model, not survey measurements.
 
+import { rearLotHeight } from "./d4RearLot.mjs";
+
 export const CAMPUS_HEIGHTFIELD_URLS = Object.freeze({
   meta: "/campus-v2-height.json",
   data: "/campus-v2-height.bin",
@@ -40,10 +42,12 @@ export function sampleHeight(field, x, z, mode = "triangle") {
   const b = heights[j * width + i + 1];
   const c = heights[(j + 1) * width + i];
   const d = heights[(j + 1) * width + i + 1];
-  if (mode === "bilinear") return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
+  let y;
+  if (mode === "bilinear") y = (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
   // Diagonal b-c splits the cell at fx + fz = 1.
-  if (fx + fz <= 1) return a + (b - a) * fx + (c - a) * fz;
-  return d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  else if (fx + fz <= 1) y = a + (b - a) * fx + (c - a) * fz;
+  else y = d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  return field.grade ? field.grade(x,z,y) : y;
 }
 
 // Fetches and parses the sidecar; resolves null when it is missing or unreadable so callers keep their fallback.
@@ -73,7 +77,9 @@ async function fetchHeightfield(urls, fetchImpl) {
     const [metaResponse, dataResponse] = await Promise.all([fetchImpl(urls.meta), fetchImpl(urls.data)]);
     if (!metaResponse.ok || !dataResponse.ok) return null;
     const [meta, buffer] = await Promise.all([metaResponse.json(), dataResponse.arrayBuffer()]);
-    return parseHeightfield(meta, buffer);
+    const field = parseHeightfield(meta, buffer);
+    if (urls.data === CAMPUS_HEIGHTFIELD_URLS.data) field.grade = rearLotHeight;
+    return field;
   } catch (error) {
     console.warn(`terrain height sidecar unavailable, traffic heights fall back to raycasts: ${error.message}`);
     return null;
