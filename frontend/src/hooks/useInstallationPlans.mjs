@@ -27,7 +27,8 @@ export function useInstallationPlans(buildingId) {
       setResult({ buildingId, plans, representativePlanId: representative?.installationPlanId ?? null, status: "ready" });
     }).catch((loadError) => {
       if (!active || generationRef.current !== generation || loadError?.name === "AbortError") return;
-      setResult({ buildingId, ...LOADING, status: "error" });
+      const unregistered = loadError.status === 404 && loadError.code === "building_not_found";
+      setResult({ buildingId, ...LOADING, status: unregistered ? "unregistered" : "error" });
     });
     return () => {
       active = false;
