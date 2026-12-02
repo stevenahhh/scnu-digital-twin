@@ -27,14 +27,17 @@ function WorksiteLayer({ obscured, controlsRef }) {
   const playback = useRef(null);
   useEffect(() => {
     const mixer = new AnimationMixer(scene);
-    mixer.clipAction(animations[0]).play();
+    for (const clip of animations) mixer.clipAction(clip).play();
     mixer.update(0);
     scene.traverse(child => {
       if (!child.isMesh) return;
       child.layers.set(POINTER_EXCLUDED_LAYER);
       child.castShadow = child.receiveShadow = true;
     });
-    const state = Object.assign(attachLayerPlayback(gl, invalidate), { mixer, position: new Vector3(), orbit: null, originalMin: 0 });
+    const workers = [nodes.E2_Builder, nodes.C1_PlazaWorker, nodes.C1_TreeCutter, nodes.C1_TreePlanter];
+    const state = Object.assign(attachLayerPlayback(gl, invalidate), {
+      mixer, workers, positions: workers.map(() => new Vector3()), orbit: null, originalMin: 0,
+    });
     playback.current = state;
     invalidate();
     return () => {
@@ -44,21 +47,23 @@ function WorksiteLayer({ obscured, controlsRef }) {
       mixer.stopAllAction();
       mixer.uncacheRoot(scene);
     };
-  }, [scene, animations, gl, invalidate]);
+  }, [scene, animations, nodes, gl, invalidate]);
   useFrame(({ camera }, dt) => {
     const s = playback.current;
     if (!s) return;
-    nodes.E2_Builder.getWorldPosition(s.position);
-    s.position.y += 1;
+    s.workers.forEach((worker, index) => {
+      worker.getWorldPosition(s.positions[index]);
+      s.positions[index].y += 1;
+    });
     const orbit = controlsRef?.current;
     if (orbit && orbit !== s.orbit) {
       s.orbit = orbit;
       s.originalMin = orbit.minDistance;
     }
     // Let visitors orbit down to the workbench without changing campus-wide zoom.
-    if (orbit) orbit.minDistance = orbit.target.distanceToSquared(s.position) < 35 ** 2 ? Math.min(6.5, s.originalMin)
+    if (orbit) orbit.minDistance = s.positions.some(point => orbit.target.distanceToSquared(point) < 35 ** 2) ? Math.min(4, s.originalMin)
       : Math.min(s.originalMin, camera.position.distanceTo(orbit.target));
-    if (layerPaused(s, obscured) || !pointInView(s.position, camera, 125)) return;
+    if (layerPaused(s, obscured) || !s.positions.some(point => pointInView(point, camera, 125))) return;
     s.mixer.update(Math.min(dt, .08));
     invalidate();
   });

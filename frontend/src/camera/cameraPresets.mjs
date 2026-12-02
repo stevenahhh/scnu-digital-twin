@@ -118,10 +118,15 @@ function unionBounds(names, boundsOf) {
 // 시점을 실제 카메라 좌표 { position, target }로 푼다.
 // boundsOf(name) -> { min: [x,y,z], max: [x,y,z] } | null, groundAt(x, z) -> y | null. 둘 다 선택이다.
 export function resolveCameraPreset(preset, { boundsOf = () => null, groundAt = () => null } = {}) {
-  if (["building:BLD_SCNU_E2", "building:BLD_E2"].includes(preset.id)) {
-    const worker = boundsOf("E2_Builder");
+  const library = preset.id === "building:BLD_C1";
+  if (library || ["building:BLD_SCNU_E2", "building:BLD_E2"].includes(preset.id)) {
+    const worker = boundsOf(library ? "C1_PlazaWorker" : "E2_Builder");
     if (worker) {
       const target = worker.min.map((v, i) => (v + worker.max[i]) / 2);
+      if (library) {
+        const plaza = add(target, [-12, 0, -3]);
+        return { target: plaza, position: add(plaza, [49, 64, 13]) };
+      }
       return { target, position: add(target, [5, 3, 9]) };
     }
   }
