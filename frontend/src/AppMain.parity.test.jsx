@@ -188,6 +188,34 @@ afterEach(() => {
 const phoneMatchMedia = vi.fn((query) => ({ matches: query === "(max-width: 639px)" || query === "(max-width: 1023px)", addEventListener() {}, removeEventListener() {} }));
 
 describe("Main and VWorld feature parity", () => {
+  it("cycles the cat button through mounted actors at their current world positions", async () => {
+    const { Group } = await import("three");
+    const group = new Group();
+    group.position.set(10,0,-7);
+    for (const [i, name] of ["D4", "진리관", "대학본부", "웅지관"].entries()) {
+      const cat = new Group();
+      cat.name = name;
+      cat.position.set(i, 1, 3);
+      cat.userData.catViewYaw = 0;
+      group.add(cat);
+    }
+    window.matchMedia = query => ({
+      matches: query === "(prefers-reduced-motion: reduce)", addEventListener() {}, removeEventListener() {},
+    });
+    render(<App />);
+    act(() => sceneMock.cityModelProps.onCatGroupChange(group));
+    const button = screen.getByRole("button", { name: "다음 캠퍼스 고양이 보기" });
+    expect(button.previousElementSibling.dataset.qa).toBe("med-site-toggle");
+    for (const index of [0,1,2,3,0]) {
+      group.children[index].position.z += .5;
+      fireEvent.click(button);
+      expect(controlsMock.current.target.toArray()).toEqual([10+index,1.23,group.children[index].position.z-7]);
+      expect(sceneMock.cityModelProps.activePresetId).toBe(`cat:${group.children[index].name}`);
+    }
+    act(() => controlsMock.current.dispatchEvent({ type: "start" }));
+    expect(sceneMock.cityModelProps.activePresetId).toBeNull();
+  });
+
   it("replaces D4 details with the E3 inspector when another search result is selected (F3)", async () => {
     render(<App />);
     const entries = [
