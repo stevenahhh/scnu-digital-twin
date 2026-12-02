@@ -54,6 +54,8 @@ export function createOperatorClient({ apiBase = OPERATOR_API_URL, operatorKey =
     cancelForm: () => request("/guestbook/form", { method: "DELETE" }),
     remove: (id) => request(`/guestbook/${encodeURIComponent(id)}`, { method: "DELETE" }),
     ping: () => request("/live/ping", { method: "POST" }),
+    // 공인 화면들에 원격 UI 명령을 보낸다(종류는 weather/api/guestbook.py의 REMOTE_COMMANDS).
+    command: (kind, args = {}) => request("/live/command", { method: "POST", body: { kind, args } }),
     status: () => request("/live/status"),
   };
 }
