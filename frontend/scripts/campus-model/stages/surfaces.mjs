@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { ShapeUtils, Vector2 } from "three";
 import { sceneToTm, tmToScene } from "../../../src/geo/epsg5186.mjs";
+import { planarTileUv } from "../../../src/geo/groundTileUv.mjs";
 import { conform } from "../lib/conform.mjs";
 import { decimateDecal } from "../lib/decimate.mjs";
 import { EXTENT, SCENE_UNITS_PER_METRE } from "../lib/frame.mjs";
@@ -71,12 +72,7 @@ export const GROUND_MESHES = Object.freeze({
 const MESH_ORDER = Object.keys(GROUND_MESHES);
 
 // ---------------------------------------------------------------- UVs
-const tileOrigin = (size) => [Math.floor(243000 / size) * size, Math.ceil(265000 / size) * size];
-export function planarTileUv(x, z, size) {
-  const [E, N] = sceneToTm(x, z);
-  const [E0, N0] = tileOrigin(size);
-  return [(E - E0) / size, (N0 - N) / size];
-}
+export { planarTileUv };
 const extentUv = (x, z) => [(x - EXTENT.minX) / WIDTH, (z - EXTENT.minZ) / DEPTH];
 
 // Local frame UVs of a painted surface texture (see paintedTexture).

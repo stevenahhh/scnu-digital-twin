@@ -33,7 +33,7 @@ import { ZONES, buildLabelRegistry } from "./labels/labelRegistry.mjs";
 import { campusModelCenter } from "./simulation/utils/campusTrafficCoordinates.mjs";
 import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "./campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield } from "./terrain/heightfield.mjs";
-import { SCENE_UNITS_PER_METRE } from "./geo/epsg5186.mjs";
+import { planarTileUv } from "./geo/groundTileUv.mjs";
 import { HOVER_HEX, SELECTION_HEX, dimLinearChannel } from "./ui/sceneTokens.mjs";
 import {
   AUTUMN_MATERIAL_NAMES,
@@ -137,12 +137,18 @@ const GLASS_MATERIAL_PATTERN = /^(Facade_Atlas|Facade_FrontKit|Furniture_Glass)$
 // The opaque terrain carries pedestrian coverage in its colour texture's alpha.
 // Reuse the parcel tile at the same physical scale so individual joints stay sharp on approach.
 function applyGroundPavers(material, tile) {
+  const repeat = tile.userData.repeatM;
+  const [u, v] = planarTileUv(0, 0, repeat);
+  const [ux, vx] = planarTileUv(1, 0, repeat);
+  const [uz, vz] = planarTileUv(0, 1, repeat);
+  const uvFrame = new THREE.Matrix3().set(ux - u, uz - u, u, vx - v, vz - v, v, 0, 0, 1);
   const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.uniforms.groundPavers = { value: tile.map };
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPaverUv;")
-      .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPaverUv = position.xz / ${tile.userData.repeatM * SCENE_UNITS_PER_METRE};`);
+    shader.uniforms.groundPaverFrame = { value: uvFrame };
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform mat3 groundPaverFrame;\nvarying vec2 vPaverUv;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvPaverUv = (groundPaverFrame * vec3(position.xz, 1.0)).xy;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
       "#include <common>\nuniform sampler2D groundPavers;\nvarying vec2 vPaverUv;")
       .replace("#include <map_fragment>", `#include <map_fragment>
