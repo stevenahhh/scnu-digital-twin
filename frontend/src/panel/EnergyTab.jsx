@@ -44,6 +44,9 @@ export function EnergyTab({ buildingId, hasSelection = true, plans, feedStatus, 
       </div>
       {feedDown && <FeedAlert feed="energy" status={feedStatus} onRetry={onRetry} />}
       {!hasSelection && comparison}
+      {plans.status === "unregistered" ? (
+        <p className="text-body text-ink-muted">{buildingId} 건물은 에너지 분석 데이터가 아직 등록되지 않았습니다.</p>
+      ) : <>
       <section role="region" aria-label={`${buildingId} 건물 전력 현황`}>
         <EnergyDashboard key={buildingId} buildingId={buildingId} date={date} feedDown={feedDown} />
       </section>
@@ -56,6 +59,7 @@ export function EnergyTab({ buildingId, hasSelection = true, plans, feedStatus, 
         date={date}
         weatherPreset={weatherPreset}
       />
+      </>}
       {hasSelection && comparison}
     </>
   );

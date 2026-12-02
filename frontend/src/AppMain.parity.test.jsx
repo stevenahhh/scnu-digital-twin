@@ -227,6 +227,16 @@ describe("Main and VWorld feature parity", () => {
     expect(screen.getByText("건물 에너지 분석").getAttribute("data-plans-status")).toBe("error");
   });
 
+  it("shows an unregistered building as unavailable without raising an energy feed outage", async () => {
+    installationClient.listDetails.mockRejectedValueOnce(Object.assign(new Error("missing"), {
+      status: 404, code: "building_not_found",
+    }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "에너지" }));
+    expect(await screen.findByText(/에너지 분석 데이터가 아직 등록되지 않았습니다/)).toBeTruthy();
+    expect(screen.queryByText("설치 계획을 불러오지 못했습니다")).toBeNull();
+  });
+
   it("shows the traffic offline message in the parking card when the traffic fetch rejects", async () => {
     const fetchMock = stubFetch({ traffic: rejectNetwork });
     render(<App />);
