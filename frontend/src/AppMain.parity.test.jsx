@@ -457,7 +457,8 @@ describe("Main and VWorld feature parity", () => {
     expect(container.querySelector('[data-qa="compare-open"]')).toBeNull();
     const search = screen.getByRole("combobox", { name: "건물 검색" });
     const timeValue = container.querySelector('[data-qa="time-value"]');
-    const now = screen.getByRole("button", { name: "지금" });
+    // Main opens in live mode (useSunClock initialMode): the 지금 button is pressed and its name carries the live state.
+    const now = container.querySelector('[data-qa="time-now"]');
     const play = screen.getByRole("button", { name: "시간 재생" });
     const slider = screen.getByRole("slider", { name: "시각 (KST)" });
     const cameraButtons = ["확대", "축소", "왼쪽으로 회전", "오른쪽으로 회전", "전체 보기"].map((name) => screen.getByRole("button", { name }));

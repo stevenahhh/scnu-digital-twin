@@ -84,7 +84,7 @@ function Dashboard() {
   const session = useSession();
   const weatherFeed = useWeatherFeed();
   const trafficFeed = useTrafficFeed();
-  const clock = useSunClock();
+  const clock = useSunClock({ initialMode: "live" });
   const selection = useSelectionState();
   const comparison = useComparisonSet();
   const plans = useInstallationPlans(selection.selectedBuildingId);
