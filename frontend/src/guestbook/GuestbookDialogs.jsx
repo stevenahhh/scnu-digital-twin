@@ -27,10 +27,9 @@ function Field({ id, label, error, children }) {
   );
 }
 
-// 방명록 작성: 학번·학년·이름·성별을 받아 공인 서버에 쓴다. 쓰기에 성공하면 서버가 열린 모든 화면에 입장 연출을 보낸다.
-// 이미 있는 학번이면 서버(DB UNIQUE)가 409로 거절하고, 그 이유를 학번 칸 아래에 보인다.
-// 입력값은 쓰기에 성공했을 때만 비운다. 실수로 닫았다가 다시 열어도 적던 내용이 남는다.
-export function GuestbookWriteDialog({ open, client, onClose }) {
+// 방명록 작성: 공인 화면에서 방문자가 학번·학년·이름·성별을 넣는다. onSubmit(visitor)이 서버에 쓰고, 쓰기에 성공하면
+// 서버가 열린 모든 화면에 입장 연출을 보낸다. 이미 있는 학번이면 서버(DB UNIQUE)가 409로 거절하고, 그 이유를 학번 칸 아래에 보인다.
+export function GuestbookWriteDialog({ open, onSubmit, onClose }) {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(null);
@@ -57,7 +56,7 @@ export function GuestbookWriteDialog({ open, client, onClose }) {
     setPending(true);
     setFailure(null);
     try {
-      await client.add(checked.value);
+      await onSubmit(checked.value);
       setForm(EMPTY);
       onClose();
     } catch (error) {
@@ -75,7 +74,7 @@ export function GuestbookWriteDialog({ open, client, onClose }) {
       <DialogContent data-qa="guestbook-write" className={`max-w-md ${TOP_ANCHORED}`}>
         <DialogHeader>
           <DialogTitle>방명록 작성</DialogTitle>
-          <DialogDescription className="break-keep [text-wrap:balance]">확인을 누르면 공인 서버의 모든 화면에서 공과대학 3호관 입장 장면이 재생됩니다.</DialogDescription>
+          <DialogDescription className="break-keep [text-wrap:balance]">확인을 누르면 공과대학 3호관으로 들어가는 입장 장면이 재생됩니다.</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4">
           {failure && <Alert tone="danger" source="guestbook" title={failure} />}

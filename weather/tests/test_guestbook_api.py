@@ -30,13 +30,29 @@ def visitor(**overrides) -> dict:
     return body
 
 
+def open_form(api) -> dict:
+    response = api.post("/guestbook/form", headers=OPERATOR)
+    assert response.status_code == 201
+    return response.json()
+
+
+def submit(api, request_id: str, **overrides):
+    # the public screen submits with no operator key and no account token
+    return api.post("/guestbook/visitors", json={**visitor(**overrides), "request_id": request_id})
+
+
+def write(api, **overrides):
+    return submit(api, open_form(api)["request_id"], **overrides)
+
+
 def test_operator_routes_need_the_operator_key(api) -> None:
     assert api.get("/guestbook").status_code == 401
-    assert api.post("/guestbook", json=visitor(), headers={"X-Operator-Key": "wrong"}).status_code == 401
+    assert api.post("/guestbook/form", headers={"X-Operator-Key": "wrong"}).status_code == 401
+    assert api.delete("/guestbook/form", headers={"X-Operator-Key": "wrong"}).status_code == 401
     assert api.post("/live/ping", headers={"X-Operator-Key": "wrong"}).status_code == 401
     # an admin account token is not an operator key
     admin = api.post("/auth/login", json={"id": "admin", "password": "12341234"}).json()["token"]
-    assert api.post("/guestbook", json=visitor(), headers={"Authorization": f"Bearer {admin}"}).status_code == 401
+    assert api.post("/guestbook/form", headers={"Authorization": f"Bearer {admin}"}).status_code == 401
 
 
 def test_operator_routes_are_off_without_a_configured_key(api, monkeypatch) -> None:
@@ -46,29 +62,68 @@ def test_operator_routes_are_off_without_a_configured_key(api, monkeypatch) -> N
     assert response.json()["detail"]["code"] == "operator_disabled"
 
 
-def test_a_visitor_is_written_once_and_listed(api) -> None:
-    created = api.post("/guestbook", json=visitor(), headers=OPERATOR)
+def test_a_public_screen_cannot_write_without_an_open_form(api) -> None:
+    for request_id in ("", "made-up"):
+        response = submit(api, request_id)
+        assert response.status_code == 410
+        assert response.json()["detail"]["code"] == "form_closed"
+    form = open_form(api)
+    assert submit(api, form["request_id"] + "x").status_code == 410
+    assert api.get("/guestbook", headers=OPERATOR).json()["entries"] == []
+
+
+def test_opening_the_form_asks_every_screen_to_show_it(api) -> None:
+    first, second = guestbook.BROKER.subscribe("viewer-a"), guestbook.BROKER.subscribe("viewer-b")
+    form = open_form(api)
+    assert form["viewers"] == 2 and form["ttl_s"] == guestbook.FORM_TTL_S
+    for queue in (first, second):
+        event = queue.get_nowait()
+        assert event["type"] == "guestbook.form.open"
+        assert event["data"] == {"request_id": form["request_id"], "ttl_s": guestbook.FORM_TTL_S}
+    assert api.get("/live/status", headers=OPERATOR).json()["form"]["request_id"] == form["request_id"]
+
+
+def test_a_screen_that_connects_while_the_form_is_open_shows_it_too() -> None:
+    async def scenario() -> list[str]:
+        guestbook.BROKER.reset()
+        form = guestbook.BROKER.open_form()
+        frames = guestbook.event_stream("late-viewer")
+        hello, opened = await anext(frames), await anext(frames)
+        await frames.aclose()
+        return [hello, opened, form["request_id"]]
+
+    hello, opened, request_id = asyncio.run(scenario())
+    assert hello.startswith("event: hello\n")
+    assert opened.startswith("event: guestbook.form.open\n") and request_id in opened
+
+
+def test_a_visitor_is_written_once_and_the_form_is_used_up(api) -> None:
+    form = open_form(api)
+    created = submit(api, form["request_id"])
     assert created.status_code == 201
     entry = created.json()
-    assert entry["student_id"] == "20239901"
-    assert entry["name"] == "김순천"
-    assert entry["grade"] == 3
-    assert entry["gender"] == "female"
+    assert (entry["student_id"], entry["name"], entry["grade"], entry["gender"]) == ("20239901", "김순천", 3, "female")
     listed = api.get("/guestbook", headers=OPERATOR).json()["entries"]
     assert [item["id"] for item in listed] == [entry["id"]]
+    # the same request cannot write a second visitor
+    assert submit(api, form["request_id"], student_id="20239902").status_code == 410
+    assert api.get("/live/status", headers=OPERATOR).json()["form"] is None
 
 
 @pytest.mark.parametrize("variant", ["20239901", " 20239901 ", "2023-9901", "２０２３９９０１"])
 def test_the_same_student_id_in_any_spelling_is_a_duplicate(api, variant) -> None:
-    assert api.post("/guestbook", json=visitor(), headers=OPERATOR).status_code == 201
-    duplicate = api.post("/guestbook", json=visitor(student_id=variant, name="다른이름"), headers=OPERATOR)
+    assert write(api).status_code == 201
+    form = open_form(api)
+    duplicate = submit(api, form["request_id"], student_id=variant, name="다른이름")
     assert duplicate.status_code == 409
     assert duplicate.json()["detail"]["code"] == "duplicate_student"
     assert len(api.get("/guestbook", headers=OPERATOR).json()["entries"]) == 1
+    # a refused duplicate leaves the form open so the visitor can correct the id
+    assert submit(api, form["request_id"], student_id="20239902").status_code == 201
 
 
 def test_the_database_itself_refuses_a_second_row_for_a_student(api, tmp_path) -> None:
-    api.post("/guestbook", json=visitor(), headers=OPERATOR)
+    write(api)
     with sqlite3.connect(tmp_path / "guestbook.sqlite3") as connection:
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
@@ -80,30 +135,56 @@ def test_the_database_itself_refuses_a_second_row_for_a_student(api, tmp_path) -
     ("name", ""), ("name", "   "), ("name", "가" * 21), ("gender", "other"),
 ])
 def test_invalid_visitors_are_rejected(api, field, value) -> None:
-    assert api.post("/guestbook", json=visitor(**{field: value}), headers=OPERATOR).status_code == 422
+    assert write(api, **{field: value}).status_code == 422
+
+
+def test_an_expired_form_takes_no_visitor(api, monkeypatch) -> None:
+    form = open_form(api)
+    clock = guestbook.time.monotonic() + guestbook.FORM_TTL_S + 1
+    monkeypatch.setattr(guestbook.time, "monotonic", lambda: clock)
+    assert submit(api, form["request_id"]).status_code == 410
+    assert api.get("/live/status", headers=OPERATOR).json()["form"] is None
+
+
+def test_cancelling_or_reopening_the_form_closes_it_on_every_screen(api) -> None:
+    queue = guestbook.BROKER.subscribe("viewer-a")
+    first = open_form(api)
+    second = open_form(api)
+    events = [queue.get_nowait() for _ in range(3)]
+    assert [event["type"] for event in events] == ["guestbook.form.open", "guestbook.form.close", "guestbook.form.open"]
+    assert events[1]["data"] == {"request_id": first["request_id"], "reason": "replaced"}
+    assert submit(api, first["request_id"]).status_code == 410
+    assert api.delete("/guestbook/form", headers=OPERATOR).status_code == 204
+    assert queue.get_nowait()["data"] == {"request_id": second["request_id"], "reason": "cancelled"}
+    assert submit(api, second["request_id"]).status_code == 410
+    assert api.delete("/guestbook/form", headers=OPERATOR).status_code == 404
 
 
 def test_removing_a_visitor_frees_the_student_id_and_plays_nothing(api) -> None:
-    entry = api.post("/guestbook", json=visitor(), headers=OPERATOR).json()
+    entry = write(api).json()
     queue = guestbook.BROKER.subscribe("viewer-a")
     assert api.delete(f"/guestbook/{entry['id']}", headers=OPERATOR).status_code == 204
     assert queue.empty()
     assert api.delete(f"/guestbook/{entry['id']}", headers=OPERATOR).status_code == 404
-    assert api.post("/guestbook", json=visitor(), headers=OPERATOR).status_code == 201
+    assert write(api).status_code == 201
 
 
-def test_a_new_visitor_is_broadcast_to_every_viewer_without_the_student_id(api) -> None:
+def test_a_written_visitor_closes_the_form_and_enters_on_every_screen_without_the_student_id(api) -> None:
+    form = open_form(api)
     first, second = guestbook.BROKER.subscribe("viewer-a"), guestbook.BROKER.subscribe("viewer-b")
-    entry = api.post("/guestbook", json=visitor(), headers=OPERATOR).json()
+    entry = submit(api, form["request_id"]).json()
     for queue in (first, second):
-        event = queue.get_nowait()
-        assert event["type"] == "guestbook.enter"
-        assert event["data"]["entry_id"] == entry["id"]
-        assert event["data"]["name"] == "김순천"
-        assert event["data"]["gender"] == "female"
-        assert "student_id" not in event["data"]
-    # a duplicate does not play the entrance again
-    api.post("/guestbook", json=visitor(), headers=OPERATOR)
+        closed, entered = queue.get_nowait(), queue.get_nowait()
+        assert closed == {"type": "guestbook.form.close", "data": {"request_id": form["request_id"], "reason": "submitted"}}
+        assert entered["type"] == "guestbook.enter"
+        assert entered["data"]["entry_id"] == entry["id"]
+        assert entered["data"]["name"] == "김순천"
+        assert entered["data"]["gender"] == "female"
+        assert "student_id" not in entered["data"]
+    # a refused duplicate plays nothing
+    duplicate_form = open_form(api)
+    first.get_nowait(), second.get_nowait()
+    submit(api, duplicate_form["request_id"])
     assert first.empty() and second.empty()
 
 
