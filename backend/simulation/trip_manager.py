@@ -10,9 +10,11 @@ from typing import AbstractSet, Callable, Dict, List, Mapping, Tuple
 try:
     from .mobility_graph import GraphPath, MobilityGraph
     from .od_manager import ODManager
+    from .pedestrian_walkways import NoOpenSidewalk, PedestrianWalkways, STOP_PREFIX
 except ImportError:
     from mobility_graph import GraphPath, MobilityGraph
     from od_manager import ODManager
+    from pedestrian_walkways import NoOpenSidewalk, PedestrianWalkways, STOP_PREFIX
 
 
 BASE_SPEEDS = {"car": (4.0, 7.5), "person": (0.9, 1.7), "scooter": (2.5, 5.5)}
@@ -27,11 +29,12 @@ def edge_uniform(trip_key: bytes, edge_id: str, low: float, high: float) -> floa
 
 
 class TripManager:
-    def __init__(self, graph: MobilityGraph, od: ODManager, random_source: random.Random, blocked_edges: Mapping[str, AbstractSet[str]]) -> None:
+    def __init__(self, graph: MobilityGraph, od: ODManager, random_source: random.Random, blocked_edges: Mapping[str, AbstractSet[str]], walkways: PedestrianWalkways | None = None) -> None:
         self.graph = graph
         self.od = od
         self.random = random_source
         self.blocked_edges = blocked_edges
+        self.walkways = walkways
         self.counter = 0
         self.edge_usage = Counter()
 
@@ -83,7 +86,27 @@ class TripManager:
         if blocked.isdisjoint(path.edge_ids[kept:]):
             return None
         junction = steps[kept - 1].target
+        if agent_type == "person" and self.walkways is not None:
+            # If the next sidewalk has closed, stop at the end of the current
+            # open stretch or walk to another reachable sidewalk stop.
+            stop = STOP_PREFIX + junction
+            try:
+                alternative = self.walkways.path(stop, str(entity["destination"]), self.random, blocked, True)
+                tail = self.graph.path_steps(alternative)
+                stop = alternative.destination
+            except NoOpenSidewalk:
+                tail = []
+            rerouted = self.graph.build_path((path.origin, stop), agent_type, path.node_ids[0], [*steps[:kept], *tail])
+            self.walkways.register_lane(rerouted)
+            entity.update({"destination": stop, "destination_external": False, "current_route": rerouted.path_id,
+                           "route_id": rerouted.path_id, "route_progress": float(entity["route_distance"])/rerouted.total_length})
+            return rerouted
         for destination in self._reroute_destinations(agent_type, str(entity["destination"])):
+            # Keep the reserved bay or divert to a gate. A generic parking POI
+            # merely marks a road connection, not a space a car may occupy.
+            if (agent_type == "car" and destination != path.destination
+                    and not self.graph.poi(destination).get("external")):
+                continue
             tail = self.graph.find_route(junction, self.graph.anchor_node(destination, agent_type), agent_type, blocked_edges=blocked)
             if tail is None:
                 continue
@@ -100,10 +123,14 @@ class TripManager:
         fixed_origin = origin
         if origin is None or destination is None:
             origin, destination = self.od.choose(entity["type"], simulation_time, scenario_name, origin)
-        path = self._plan_path(
-            entity["type"], (origin, destination),
-            lambda: self.od.choose(entity["type"], simulation_time, scenario_name, fixed_origin),
-        )
+        if entity["type"] == "person" and self.walkways is not None:
+            path = self.walkways.path(origin, destination, self.random, self.blocked_edges["person"], "trip_id" in entity)
+            self.edge_usage.update(set(path.edge_ids))
+        else:
+            path = self._plan_path(
+                entity["type"], (origin, destination),
+                lambda: self.od.choose(entity["type"], simulation_time, scenario_name, fixed_origin),
+            )
         origin, destination = path.origin, path.destination
         self.counter += 1
         self.graph.poi(origin)

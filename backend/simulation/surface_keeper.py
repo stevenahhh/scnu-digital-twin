@@ -72,6 +72,22 @@ class SurfaceKeeper:
             return (lo + hi) / 2
         return min(max(offset, lo + half), hi - half)
 
+    def keep_bumpers_on_road(self, x: float, z: float, fx: float, fz: float, length: float) -> tuple[float, float]:
+        """Keep both corners of each bumper clear of the kerb on a turn."""
+        nx, nz = -fz, fx
+        low, high = -SNAP_REACH_M, SNAP_REACH_M
+        margin = self.half_widths["car"] + EDGE_MARGIN_M
+        for station in (-length / 2, 0., length / 2):
+            span = self.corridor("car", x + station * fx, z + station * fz, nx, nz)
+            if span is None:
+                return x, z
+            low = max(low, span[0] + margin)
+            high = min(high, span[1] - margin)
+        if low > high:
+            return x, z
+        shift = min(max(0., low), high)
+        return x + nx * shift, z + nz * shift
+
     def _intervals(self, classes: FrozenSet[str], x: float, z: float, nx: float, nz: float) -> List[Tuple[float, float]]:
         ax, az = x - nx * PROBE_REACH_M, z - nz * PROBE_REACH_M
         bx, bz = x + nx * PROBE_REACH_M, z + nz * PROBE_REACH_M

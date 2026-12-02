@@ -47,9 +47,14 @@ def edges_of(engine: SimulationEngine, road_id: str, agent_type: str) -> set[str
 
 
 def road_on_route(engine: SimulationEngine, agent_type: str) -> str:
-    entity = next(value for value in engine.entities.values() if value["type"] == agent_type)
-    edges = (engine.graph.edges[edge_id] for edge_id in engine.paths[entity["id"]].edge_ids)
-    return next(road for edge in edges for road in edge.road_ids if road.startswith("RD_"))
+    # An interior pedestrian-only strip can legitimately have no adjacent road.
+    for entity in engine.entities.values():
+        if entity["type"] == agent_type:
+            for edge_id in engine.paths[entity["id"]].edge_ids:
+                for road in engine.graph.edges[edge_id].road_ids:
+                    if road.startswith("RD_"):
+                        return road
+    pytest.fail(f"no road represented in any {agent_type} itinerary")
 
 
 def reroute_one(engine: SimulationEngine, agent_type: str, access: str):

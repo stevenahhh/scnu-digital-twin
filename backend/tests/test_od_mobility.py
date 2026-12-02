@@ -45,6 +45,9 @@ def test_arrival_does_not_wrap_and_internal_destination_dwells():
     entity = next(iter(engine.entities.values()))
     path = engine.paths[entity["id"]]
     entity["route_distance"] = path.total_length - 0.001
+    # Place the walker at the matching pose; sweeping there from its unrelated
+    # spawn position would cut across arbitrary terrain.
+    entity["x"], entity["z"], entity["heading"], _ = engine.graph.pose(path, entity["route_distance"], "person")
     entity["speed"] = entity["desired_speed"]
     engine.start()
     engine.step(0.1)
@@ -114,3 +117,27 @@ def test_scooter_decelerates_for_person_and_car_follows_leader():
     )
     assert targets["scooter_1"] < 4
     assert targets["car_1"] < 5
+
+
+def test_stopped_queue_and_adjacent_lane_do_not_stop_a_free_car():
+    interactions = InteractionManager(RiskEngine(DATA / "risk_config.json"))
+    rear = make_entity("rear", "car", 0, 0, 0, 0)
+    front = make_entity("front", "car", 0, 8, 0, 0)
+    targets = interactions.speed_constraints([rear, front], {"rear": 5, "front": 5})
+    assert 0 < targets["rear"] < 5
+    assert targets["front"] == 5
+    front["x"] = 2.3
+    targets = interactions.speed_constraints([rear, front], {"rear": 5, "front": 5})
+    assert targets["rear"] == 5
+
+
+def test_adjacent_stationary_scooter_does_not_hold_the_car_in_its_lane():
+    interactions = InteractionManager(RiskEngine(DATA / "risk_config.json"))
+    car = make_entity("car", "car", 0, 0, 0, 0)
+    scooter = make_entity("scooter", "scooter", 1.55, .1, 0, 180)
+    for agent in (car, scooter):
+        agent["desired_speed"] = 4.
+        agent["_predicted_trajectory"] = [
+            {"x": agent["x"], "z": agent["z"], "heading": agent["heading"], "time": t} for t in (0, 1)
+        ]
+    assert interactions.speed_constraints([car, scooter], {"car": 4., "scooter": 4.})["car"] == 4.
