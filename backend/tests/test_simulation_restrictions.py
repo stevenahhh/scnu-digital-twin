@@ -179,6 +179,25 @@ def test_graph_search_detours_around_a_blocked_edge_and_reports_no_route() -> No
         graph.shortest_path("PA", "PB", "car", blocked_edges=frozenset({"DIRECT", "AC"}))
 
 
+def test_queued_car_rechecks_closure_before_road_admission() -> None:
+    engine = engine_with({"car": 12}, seed=42)
+    car = engine.entities["car_007"]
+    previous = engine.paths[car["id"]]
+    assert car["trip_status"] == "QUEUED"
+    engine.add_restriction(road_request("RD_093"))
+    forbidden = engine.restrictions.blocked["car"]
+    assert not forbidden.isdisjoint(previous.edge_ids)
+    engine.start()
+    for _ in range(70):
+        engine.step(.5)
+        if car["visible"]:
+            assert car["current_edge"] not in forbidden
+    current = engine.paths[car["id"]]
+    assert forbidden.isdisjoint(current.edge_ids) or not car["visible"]
+    if current.destination != previous.destination:
+        assert engine.parking.reserved.get(previous.destination) != car["id"]
+
+
 def test_new_trips_avoid_a_blocked_road() -> None:
     road_id = road_on_route(engine_with({"car": 1}), "car")
     engine = SimulationEngine(seed=7)

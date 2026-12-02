@@ -204,6 +204,7 @@ class SimulationEngine:
     def _spawn_entities(self, counts: Dict[str, int]) -> None:
         self.junction_flow = JunctionFlow()
         self.road_admission = RoadAdmission(self.graph)
+        self.queued_blocks: dict[str, frozenset[str]] = {}
         self.incidents.reset(self.simulation_time)
         self.parking.reset()
         self.entities.clear()
@@ -256,9 +257,11 @@ class SimulationEngine:
 
     def _admit(self, entity: Dict, path: GraphPath, distance: float, occupancy: TrafficOccupancy) -> bool:
         x, z, heading, segment = self._route_pose(entity, path, distance)
-        legal = entity["type"] != "person" or self.walkways is None or (
-            self.walkways.allows(x, z) and path.segment_edge_ids[segment] not in self.restrictions.blocked["person"]
-        )
+        kind = entity["type"]
+        blocked = self.restrictions.blocked[kind]
+        legal = (not blocked or blocked.isdisjoint(path.segment_edge_ids[segment:]))
+        if kind == "person" and self.walkways is not None:
+            legal = legal and self.walkways.allows(x, z)
         candidate = dict(entity, x=x, z=z, heading=heading, route_distance=distance)
         if (not legal or not occupancy.allows(entity, x, z, heading, spawn=True)
                 or not self.junction_flow.admits(self.graph, self.parking, candidate, path, self.entities.values(), self.paths)
@@ -405,10 +408,45 @@ class SimulationEngine:
             target *= 0.65
         return max(0.0, target)
 
+    def _queued_route(self, entity: Dict) -> Optional[GraphPath]:
+        aid, kind = entity["id"], entity["type"]
+        old = self.paths[aid]
+        blocked = self.restrictions.blocked[kind]
+        if not blocked or blocked.isdisjoint(old.edge_ids):
+            self.queued_blocks.pop(aid, None)
+            return old
+        if self.queued_blocks.get(aid) == blocked:
+            return None
+        destinations = [old.destination]
+        if kind == "car":
+            destinations.extend(gate for gate in self.parking.destinations if gate not in (old.origin, old.destination))
+        for destination in destinations:
+            try:
+                if kind == "person" and self.walkways is not None:
+                    path = self.walkways.path(old.origin, destination, self.random, blocked, True)
+                else:
+                    path = self.graph.shortest_path(old.origin, destination, kind, blocked_edges=blocked)
+            except (ValueError, NoOpenSidewalk):
+                continue
+            if kind == "car":
+                self.parking.release_rerouted(aid, old.destination, path.destination)
+            self.paths[aid] = path
+            self.planned_edges[kind].update(path.edge_ids)
+            entity.update(origin=path.origin, destination=path.destination, route_id=path.path_id,
+                          current_route=path.path_id, destination_external=bool(self.graph.poi(path.destination).get("external")))
+            self.queued_blocks.pop(aid, None)
+            return path
+        # Reconsider the origin when a closure changes, without doing a graph
+        # search every tick for a trip that cannot enter the road network.
+        self.queued_blocks[aid] = blocked
+        return None
+
     def _advance_dwellers(self, dt: float, occupancy: TrafficOccupancy) -> None:
         for entity in list(self.entities.values()):
             if entity.get("trip_status") == "QUEUED":
-                self._admit(entity, self.paths[entity["id"]], 0.0, occupancy)
+                path = self._queued_route(entity)
+                if path is not None:
+                    self._admit(entity, path, 0.0, occupancy)
                 continue
             if entity.get("trip_status") != "DWELLING":
                 continue
