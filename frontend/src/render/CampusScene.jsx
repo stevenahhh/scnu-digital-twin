@@ -1,5 +1,7 @@
 import { Suspense, lazy, memo, useEffect } from "react";
 import { OrbitControls, useGLTF } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { flightFrames } from "../camera/flightFrames.mjs";
 import { CityModel } from "../CityModel";
 import { OrbitGestures } from "../camera/OrbitGestures";
 import { ORBIT_DAMPING_FACTOR, ORBIT_LIMITS, TILT_LIMITS } from "../camera/cameraCommands.mjs";
@@ -66,6 +68,21 @@ export const CampusScene = memo(function CampusScene({
   // 도로 통제 모드면 수직으로만 내려다본다(자유 카메라 키를 누르는 동안과 그 시점으로 날아가는 동안은 푼다)
   const polar = polarLimits(useTopDownMode(), TILT_LIMITS);
   usePolarLimitSpring(controlsRef, polar);
+  const invalidate = useThree(state => state.invalidate);
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    let pending = null;
+    const frames = {
+      request(callback) { pending = callback; invalidate(); return callback; },
+      cancel(callback) { if (pending === callback) pending = null; },
+      advance() { const callback = pending; pending = null; callback?.(); },
+    };
+    flightFrames.set(controls, frames);
+    return () => flightFrames.delete(controls);
+  }, [controlsRef, invalidate]);
+  // Advance just before OrbitControls and all camera-dependent scene passes.
+  useFrame(() => flightFrames.get(controlsRef.current)?.advance(), -2);
   return (
     <>
       <color attach="background" args={[background]} />

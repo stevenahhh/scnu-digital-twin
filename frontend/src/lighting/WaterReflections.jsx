@@ -87,6 +87,9 @@ function buildMirrors(sources, size, ripple, tier, clock) {
       sphere.copy(geometry.boundingSphere).applyMatrix4(mirror.matrixWorld);
       // only while the pool is in view (three skipped onBeforeRender for a culled mirror)
       if (!frustum.intersectsSphere(sphere)) return;
+      // Reuse the last reflection while the camera travels instead of drawing
+      // the full campus a second time for every visible pool.
+      if (rendered && camera.userData.campusFlying) return;
       // the first pass always runs, so a mirror never shows an empty texture
       camera.getWorldDirection(dir);
       const moved = rendered ? texPos.distanceTo(camera.position) : Infinity;

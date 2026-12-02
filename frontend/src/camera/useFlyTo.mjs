@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Box3, Raycaster, Vector3 } from "three";
 import { clearOrbitInertia } from "./cameraCommands.mjs";
-import { FLY_DURATION_MS, easeInOutCubic, flightDuration, orbitLerpView, resolveCameraPreset } from "./cameraPresets.mjs";
+import { flightFrames } from "./flightFrames.mjs";
+import { FLY_DURATION_MS, easeInOutCubic, flightDuration, legacyFocusView, orbitLerpView, resolveCameraPreset } from "./cameraPresets.mjs";
 
 // prefers-reduced-motion: reduce 이면 비행 대신 바로 점프한다. matchMedia가 없는 환경(테스트, SSR)은 비행한다.
 export function prefersReducedMotion(matchMedia = globalThis.matchMedia) {
@@ -42,23 +43,24 @@ export function createFlyTo({
     if (t >= 1) {
       const finished = flight;
       flight = null;
-      finished.apply(orbitLerpView(finished.from, finished.to, 1));
+      finished.apply(finished.legacyFocus ? finished.to : orbitLerpView(finished.from, finished.to, 1));
       finished.onFinish?.();
       return;
     }
-    flight.apply(orbitLerpView(flight.from, flight.to, flight.ease(t)));
+    flight.apply(flight.legacyFocus ? legacyFocusView(flight.from, flight.to, t)
+      : orbitLerpView(flight.from, flight.to, easeInOutCubic(t)));
     frame = requestFrame(tick);
   };
 
   return {
-    start({ from, to, apply, reducedMotion = false, onFinish, onCancel, durationMs: flightMs = durationMs, ease = easeInOutCubic }) {
+    start({ from, to, apply, reducedMotion = false, onFinish, onCancel, durationMs: flightMs = durationMs, legacyFocus = false }) {
       cancelFlight();
       if (reducedMotion) {
         apply(to);
         onFinish?.();
         return;
       }
-      flight = { from, to, apply, onFinish, onCancel, ease, elapsed: 0, lastFrame: now(), durationMs: flightMs };
+      flight = { from, to, apply, onFinish, onCancel, legacyFocus, elapsed: 0, lastFrame: now(), durationMs: flightMs };
       frame = requestFrame(tick);
     },
     cancel: cancelFlight,
@@ -106,7 +108,12 @@ export function createSceneLookups(scene) {
 export function useFlyTo({ controlsRef, getScene }) {
   // A busy frame (for example opening the inspector) should extend the flight
   // instead of skipping the intervening part of the approach.
-  const [engine] = useState(() => createFlyTo({ maxFrameStepMs: 40 }));
+  const [engine] = useState(() => createFlyTo({
+    maxFrameStepMs: 32,
+    requestFrame: callback => flightFrames.get(controlsRef.current)?.request(callback) ?? requestAnimationFrame(callback),
+    cancelFrame: handle => typeof handle === "function"
+      ? flightFrames.get(controlsRef.current)?.cancel(handle) : cancelAnimationFrame(handle),
+  }));
   const [isFlying, setIsFlying] = useState(false);
   const listenerRef = useRef(null);
 
@@ -145,6 +152,7 @@ export function useFlyTo({ controlsRef, getScene }) {
     controls.dispatchEvent({ ...FLY_TO_START_EVENT, source: engine });
 
     const apply = (view) => {
+      camera.userData.campusFlying = true;
       camera.position.set(view.position[0], view.position[1], view.position[2]);
       controls.target.set(view.target[0], view.target[1], view.target[2]);
       // A reduced-motion jump moves the target and eye together, before the
@@ -155,21 +163,22 @@ export function useFlyTo({ controlsRef, getScene }) {
       controls.update();
     };
     setIsFlying(true);
-    const buildingFocus = preset.buildingFocus || preset.id?.startsWith("building:");
-    const duration = flightDuration(from, to);
+    const legacyFocus = preset.id === "focus" || preset.id?.startsWith("building:");
     engine.start({
       from,
       to,
       apply,
-      durationMs: buildingFocus ? 700 + duration : duration,
-      ease: buildingFocus ? t => (1 - Math.cos(Math.PI * t)) / 2 : easeInOutCubic,
+      durationMs: legacyFocus ? 650 + flightDuration(from, to) : flightDuration(from, to),
+      legacyFocus,
       reducedMotion: prefersReducedMotion(),
       onFinish: () => {
+        camera.userData.campusFlying = false;
         setIsFlying(false);
         controls.dispatchEvent({ type: "end" });
         onFinish?.();
       },
       onCancel: () => {
+        camera.userData.campusFlying = false;
         setIsFlying(false);
         onCancel?.();
       },
