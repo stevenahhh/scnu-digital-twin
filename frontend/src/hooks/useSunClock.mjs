@@ -18,9 +18,10 @@ function useMinuteClock() {
 
 // 두 대시보드가 함께 쓰는 해 시계. 실측(live) 모드는 지금 시각, 시뮬레이션 모드는 월·일·시·분 입력으로 해 위치를 구한다.
 // 시간 슬라이더는 하루 0..1439분(KST) 하나로 시·분을 움직이고, 움직이면 그 시각부터 시뮬레이션 모드가 된다.
-export function useSunClock() {
+// initialMode: Main과 학생 화면은 실측(live)으로 시작해 지금 시각과 기상청 관측 기온을 보여 준다. VWorld는 시뮬레이션으로 시작한다.
+export function useSunClock({ initialMode = "simulation" } = {}) {
   const now = useMinuteClock();
-  const [mode, setMode] = useState("simulation");
+  const [mode, setMode] = useState(initialMode);
   const [sunMonth, setSunMonth] = useState(() => now.getMonth() + 1);
   const [sunDay, setSunDay] = useState(() => now.getDate());
   const [sunHour, setSunHour] = useState(() => now.getHours());

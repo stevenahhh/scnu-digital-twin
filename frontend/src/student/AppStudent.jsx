@@ -77,7 +77,7 @@ export default function AppStudent() {
   const session = useSession();
   const weatherFeed = useWeatherFeed();
   const trafficFeed = useTrafficFeed();
-  const clock = useSunClock();
+  const clock = useSunClock({ initialMode: "live" });
   const selection = useSelectionState();
   const feeds = useFeedStatus({ weather: weatherFeed, traffic: trafficFeed, plans: NO_PLANS });
   const restrictions = useCampusRestrictions();
