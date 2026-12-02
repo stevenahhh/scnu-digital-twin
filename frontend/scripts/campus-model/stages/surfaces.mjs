@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { ShapeUtils, Vector2 } from "three";
 import { sceneToTm, tmToScene } from "../../../src/geo/epsg5186.mjs";
+import { planarTileUv } from "../../../src/geo/groundTileUv.mjs";
 import { conform } from "../lib/conform.mjs";
 import { decimateDecal } from "../lib/decimate.mjs";
 import { EXTENT, SCENE_UNITS_PER_METRE } from "../lib/frame.mjs";
@@ -46,17 +47,16 @@ export const SURFACE_LIFT_M = (precedence) => Math.min(0.036, 0.006 * precedence
 
 // Mesh -> CC0 tile class (ground-materials.json `cls`). Each primitive's material carries its layers' precedence as
 // extras.polygonOffsetRank (CityModel), so the polygon offset and the lift agree.
+const ROAD_ASPHALT = { tile: "asphalt", baseColorFactor: [0.72, 0.90, 0.94, 1] };
 export const GROUND_MESHES = Object.freeze({
   Ground_Sports: {},
   // Todo 13c: clear-sky NGII comparison, class-wide estimated albedo (no photo pixels or baked shade).
-  Ground_Asphalt: { tile: "asphalt", baseColorFactor: [0.72, 0.90, 0.94, 1] },
-  // ZONE17: observed red paving, substrate/use unknown. This CC0 tile is a
-  // visual estimate, not a claim that the underlying material is asphalt.
-  Ground_RedRoad: { tile: "asphalt-red" },
+  Ground_Asphalt: ROAD_ASPHALT,
+  Ground_RedRoad: ROAD_ASPHALT,
   Ground_Lot: { tile: "lot" },
   // VR scenes a2-e5: light grey pavers with scattered dark squares (data/paving-patterns.json campus-speckle, 추정)
   Ground_Pavers: { pattern: "campus-speckle", baseColorFactor: [0.26, 0.30, 0.22, 1] },
-  Ground_Bicycle: { tile: "asphalt-red" },
+  Ground_Bicycle: ROAD_ASPHALT,
   // catalogue paving supplements: one primitive per pattern, laid along each supplement's axis (layer.pattern, uvFrame)
   Ground_Plaza: { patterned: true, baseColorFactor: [0.50, 0.54, 0.42, 1] },
   Ground_Apron: { tile: "concrete", baseColorFactor: [0.49, 0.54, 0.39, 1] },
@@ -72,12 +72,7 @@ export const GROUND_MESHES = Object.freeze({
 const MESH_ORDER = Object.keys(GROUND_MESHES);
 
 // ---------------------------------------------------------------- UVs
-const tileOrigin = (size) => [Math.floor(243000 / size) * size, Math.ceil(265000 / size) * size];
-export function planarTileUv(x, z, size) {
-  const [E, N] = sceneToTm(x, z);
-  const [E0, N0] = tileOrigin(size);
-  return [(E - E0) / size, (N0 - N) / size];
-}
+export { planarTileUv };
 const extentUv = (x, z) => [(x - EXTENT.minX) / WIDTH, (z - EXTENT.minZ) / DEPTH];
 
 // Local frame UVs of a painted surface texture (see paintedTexture).
@@ -124,7 +119,9 @@ export function surfaceGeometry({ layers, surface, tileSize, heightOffset = (lay
   const groupOrder = new Map();
   // the group comes from the whole layer, before the D4 material scope cuts it into pieces
   const grouped = groupOf ? layers.map((layer) => ({ ...layer, nodeGroup: groupOf(layer) })) : layers;
-  const scopedLayers = grouped.flatMap(layer => {
+  const scopedLayers = grouped.flatMap(source => {
+    // The drivable ring uses road-scale UVs; the central island keeps its own finish.
+    const layer = source.paint?.kind === "roundabout" ? { ...source, mesh: "Ground_Asphalt", paint: null } : source;
     const tile = D4_MATERIAL_SCOPE.patternClasses?.[layer.pattern] ?? D4_MATERIAL_SCOPE.surfaceClasses[layer.mesh];
     if (!tile) return [layer];
     const [w,s,e,n] = D4_MATERIAL_SCOPE.bbox;
@@ -602,18 +599,19 @@ const NATURAL_PALETTE = {
   [LANDCOVER.SOIL]: [150, 126, 96],
   [LANDCOVER.TRACK]: [178, 84, 66],
   [LANDCOVER.COURT]: [62, 112, 168],
+  [LANDCOVER.WATER]: [87, 117, 111],
 };
 export const GRASS_TILE = "grass";
 
-export async function naturalGroundMaterial(glb, landcoverAt, ao) {
+export function groundCoverTexture(landcoverAt) {
   const perUnit = 1 / (NATURAL_TEXEL_M * UNIT);
-  const width = Math.ceil(WIDTH * perUnit);
-  const height = Math.ceil(DEPTH * perUnit);
-  const rgb = new Uint8Array(width * height * 3);
+  const width = 4 * Math.ceil(WIDTH * perUnit / 4);
+  const height = 4 * Math.ceil(DEPTH * perUnit / 4);
+  const rgba = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const fx = (x + 0.5) / perUnit - 0.5;
-      const fy = (y + 0.5) / perUnit - 0.5;
+      const fx = (x + 0.5) * WIDTH / width - 0.5;
+      const fy = (y + 0.5) * DEPTH / height - 0.5;
       const ix = Math.floor(fx);
       const iy = Math.floor(fy);
       const tx = fx - ix;
@@ -624,14 +622,22 @@ export async function naturalGroundMaterial(glb, landcoverAt, ao) {
       const c01 = colourAt(ix, iy + 1);
       const c11 = colourAt(ix + 1, iy + 1);
       const k = 0.92 + smoothNoise(x, y, 6, 1) * 0.1 + hashNoise(x, y, 2) * 0.04;
-      const i = (y * width + x) * 3;
+      const i = (y * width + x) * 4;
       for (let ch = 0; ch < 3; ch += 1) {
         const v = (c00[ch] * (1 - tx) + c10[ch] * tx) * (1 - ty) + (c01[ch] * (1 - tx) + c11[ch] * tx) * ty;
-        rgb[i + ch] = Math.max(0, Math.min(255, v * k));
+        rgba[i + ch] = Math.max(0, Math.min(255, v * k));
       }
+      const paved = c => Number(c === NATURAL_PALETTE[LANDCOVER.PAVED]);
+      const weight = (paved(c00)*(1-tx)+paved(c10)*tx)*(1-ty) + (paved(c01)*(1-tx)+paved(c11)*tx)*ty;
+      rgba[i+3] = Math.round(255 - 127*weight);
     }
   }
-  const colour = glb.addTexture(encodePng(width, height, 3, rgb), "image/png", { repeat: false });
+  return { png: encodePng(width, height, 4, rgba), width, height };
+}
+
+export async function naturalGroundMaterial(glb, landcoverAt, ao) {
+  const { png, width, height } = groundCoverTexture(landcoverAt);
+  const colour = glb.addTexture(png, "image/png", { repeat: false });
   const grass = await tileTextures(glb, GRASS_TILE);
   const material = glb.addMaterial({
     name: "Ground",
@@ -646,6 +652,7 @@ export async function naturalGroundMaterial(glb, landcoverAt, ao) {
     extras: {
       estimated: true,
       colour: `land cover (data/landcover.png) palette at ${NATURAL_TEXEL_M} m/texel on TEXCOORD_1, no photo pixels`,
+      pavingMask: "baseColorAlpha",
       relief: `${grass.entry.provider} ${grass.entry.asset} (${grass.entry.licence}) normal/ARM on TEXCOORD_0, ${grass.entry.physicalSizeM} m repeat`,
     },
   });

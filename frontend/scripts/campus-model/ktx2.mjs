@@ -61,7 +61,11 @@ export async function compressTextures(document, options = {}) {
       const slots = textureSlots(document, texture);
       const png = path.join(work, `t${index}.png`);
       const ktx = path.join(work, `t${index}.ktx2`);
-      writeFileSync(png, await sharp(Buffer.from(texture.getImage())).png().toBuffer());
+      const image = sharp(Buffer.from(texture.getImage()));
+      const { width, height } = await image.metadata();
+      // S3TC/BPTC uploads with mipmaps require complete 4x4 blocks at level zero.
+      if (width % 4 || height % 4) image.resize(4 * Math.ceil(width / 4), 4 * Math.ceil(height / 4), { fit: "fill" });
+      writeFileSync(png, await image.png().toBuffer());
       const owners = document.getGraph().listParentEdges(texture)
         .map(edge => edge.getParent()).filter(parent => parent.propertyType === "Material");
       const d4 = owners.length > 0 && owners.every(material =>

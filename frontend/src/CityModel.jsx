@@ -33,6 +33,7 @@ import { ZONES, buildLabelRegistry } from "./labels/labelRegistry.mjs";
 import { campusModelCenter } from "./simulation/utils/campusTrafficCoordinates.mjs";
 import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "./campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield } from "./terrain/heightfield.mjs";
+import { planarTileUv } from "./geo/groundTileUv.mjs";
 import { HOVER_HEX, SELECTION_HEX, dimLinearChannel } from "./ui/sceneTokens.mjs";
 import {
   AUTUMN_MATERIAL_NAMES,
@@ -135,6 +136,31 @@ const FURNITURE_GLASS_MATERIAL_NAME = "Furniture_Glass";
 // 그 밖(지면·지붕·수관·시설물)은 환경맵의 반사(specular) 항만 끄고 확산(diffuse) 하늘빛은 그대로 받아 조명 균형이 바뀌지 않는다.
 // 정면 아틀라스는 벽과 유리가 한 재질이라 벽 픽셀도 반사 항을 받지만 거칠기 0.6-0.95(lib/textures.mjs)라 흐릿하게 퍼질 뿐이다.
 const GLASS_MATERIAL_PATTERN = /^(Facade_Atlas|Facade_FrontKit|Furniture_Glass)$/;
+// The opaque terrain carries pedestrian coverage in its colour texture's alpha.
+// Reuse the parcel tile at the same physical scale so individual joints stay sharp on approach.
+function applyGroundPavers(material, tile) {
+  const repeat = tile.userData.repeatM;
+  const [u, v] = planarTileUv(0, 0, repeat);
+  const [ux, vx] = planarTileUv(1, 0, repeat);
+  const [uz, vz] = planarTileUv(0, 1, repeat);
+  const uvFrame = new THREE.Matrix3().set(ux - u, uz - u, u, vx - v, vz - v, v, 0, 0, 1);
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.uniforms.groundPavers = { value: tile.map };
+    shader.uniforms.groundPaverFrame = { value: uvFrame };
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform mat3 groundPaverFrame;\nvarying vec2 vPaverUv;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvPaverUv = (groundPaverFrame * vec3(position.xz, 1.0)).xy;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
+      "#include <common>\nuniform sampler2D groundPavers;\nvarying vec2 vPaverUv;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        float pavement = clamp((1.0 - sampledDiffuseColor.a) * (255.0 / 127.0), 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(groundPavers, vPaverUv).rgb * 0.70, pavement);
+        diffuseColor.a = opacity;`);
+  };
+  const key = material.customProgramCacheKey;
+  material.customProgramCacheKey = () => key.call(material) + "|campus-ground-pavers";
+}
 function disableEnvSpecular(material) {
   const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -389,7 +415,7 @@ export function CityModel({
   quality = "medium",
   ...props
 }) {
-  const { scene, asset } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
+  const { scene, asset, materials } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
   // 관리자 모델 편집 중(editor/ModelEditorScene)에는 클릭을 편집기가 받는다. 건물 선택과 마우스오버 강조는 멈춘다.
   const editing = useSyncExternalStore(modelEditStore.subscribe, () => modelEditStore.getState().editing);
   // Frame v2 GLB는 asset.extras.frameVersion을 기록한다. 없으면 v1(uni.glb) 규칙으로 재중심화한다.
@@ -614,6 +640,7 @@ export function CityModel({
     const pickProxies = [];
     const autumnCrowns = [];
     const nonCasterNames = [];
+    const pavers = Object.values(materials).find(m => m.name === "Ground_Pavers" && m.userData.paving === "campus-speckle");
     scene.traverse((child) => {
       if (!child.isMesh) return;
 
@@ -672,6 +699,7 @@ export function CityModel({
       if (isNonCaster) nonCasterNames.push(child.name);
       child.receiveShadow = !(NON_RECEIVER_PARENT_PATTERN.test(child.parent?.name ?? "") || NON_RECEIVER_PARENT_PATTERN.test(child.name));
       child.material = child.material.clone();
+      if (child.material.userData.pavingMask === "baseColorAlpha" && pavers?.map) applyGroundPavers(child.material, pavers);
       if (isKerb || isBuildingModelNode(child) || isBuildingModelNode(child.parent)) skipPointer(child);
       // 연못 물(Furniture_Water): 하늘 환경맵을 비추고, 내려다보면 비치고 비스듬히 보면 거의 불투명(프레넬)
       if (child.material.name === WATER_MATERIAL_NAME) {
@@ -777,7 +805,7 @@ export function CityModel({
     if (traverseStatsRef.current) traverseStatsRef.current.nonCasterNames = nonCasterNames;
     materialTransitionRef.current = true;
     rampRef.current = { autumn: -1, night: -1, window: -1 };
-  }, [gl, scene]);
+  }, [gl, scene, materials]);
 
   const labelAnchors = useMemo(() => {
     if (!scene) return [];

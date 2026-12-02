@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { basisuArgs } from "./ktx2.mjs";
+
+test("shipped mipmapped Basis textures can upload to block-compressed WebGL formats", () => {
+  const file = readFileSync(new URL("../../public/campus-v2.glb", import.meta.url));
+  const jsonEnd = 20 + file.readUInt32LE(12);
+  const gltf = JSON.parse(file.toString("utf8", 20, jsonEnd));
+  for (const image of gltf.images.filter(image => image.mimeType === "image/ktx2")) {
+    const start = jsonEnd + 8 + gltf.bufferViews[image.bufferView].byteOffset;
+    if (file.readUInt32LE(start + 40) <= 1) continue;
+    for (const field of [20, 24]) assert.equal(file.readUInt32LE(start + field) % 4, 0, `image bufferView ${image.bufferView}`);
+  }
+});
 
 test("colour textures are ETC1S with sRGB metrics, data textures ETC1S linear", () => {
   assert.deepEqual(basisuArgs(["baseColorTexture"]), ["-ktx2", "-mipmap", "-etc1s"]);

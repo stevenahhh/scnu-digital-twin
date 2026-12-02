@@ -13,11 +13,21 @@ import { groundTile, planarTileUv, triangulate } from "./surfaces.mjs";
 import { GlbBuilder } from "../lib/glb.mjs";
 import { EXTENT } from "../lib/frame.mjs";
 import { LANDCOVER, D4_MATERIAL_SCOPE } from "../lib/landcover.mjs";
+import { campusGroundCover } from "../lib/campusGroundCover.mjs";
 import { assertBuildInvariants } from "../qa/invariants.mjs";
 import { readFileSync } from "node:fs";
 import { applyParcelCuration } from "../fit/parcelsSeed.mjs";
 
 const tm = (ring) => ring.map(([x, z]) => sceneToTm(x, z));
+
+test("the library plaza is paved and the hillside garden and stair approach stay natural", () => {
+  const buildings = JSON.parse(readFileSync(new URL("../data/gis-buildings.json", import.meta.url))).buildings;
+  const cover = campusGroundCover(() => LANDCOVER.GRASS, buildings);
+  assert.equal(cover(268, -227), LANDCOVER.PAVED);
+  assert.equal(cover(83, -119), LANDCOVER.GRASS);
+  assert.equal(cover(78, -92), LANDCOVER.GRASS);
+  assert.equal(cover(98, -122), LANDCOVER.GRASS);
+});
 const record = (over) => ({
   holes: [], label: SURFACE_CLASS.ASPHALT, source: "road-zone-measured", evidence: { tier: "T0", refs: ["x"] }, estimated: false, ...over,
 });
