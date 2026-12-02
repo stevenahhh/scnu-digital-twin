@@ -48,14 +48,19 @@ export function createInteractionDpr({ restoreMs = INTERACTION_RESTORE_MS, setTi
 
 export function useInteractionDpr() {
   const [lowered, setLowered] = useState(false);
+  const [flight, setFlight] = useState(false);
   const [controller] = useState(() => createInteractionDpr({
     setTimer: (callback, ms) => setTimeout(callback, ms),
     clearTimer: (timer) => clearTimeout(timer),
     onChange: setLowered,
   }));
   useEffect(() => () => controller.dispose(), [controller]);
-  const onStart = useCallback(() => controller.start(), [controller]);
+  const onStart = useCallback(event => {
+    setFlight(Boolean(event?.flyTo));
+    controller.start();
+  }, [controller]);
   const onEnd = useCallback(() => controller.end(), [controller]);
   const devicePixelRatio = typeof window === "undefined" ? 1 : window.devicePixelRatio;
-  return { dpr: canvasDpr(lowered, devicePixelRatio), onStart, onEnd };
+  const dpr = lowered && flight ? Math.min(0.75, devicePixelRatio * 0.6) : canvasDpr(lowered, devicePixelRatio);
+  return { dpr, onStart, onEnd };
 }
