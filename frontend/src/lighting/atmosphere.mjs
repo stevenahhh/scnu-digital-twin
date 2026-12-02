@@ -38,10 +38,32 @@ export function getClearColor(altitude) {
   return luminance(fog) >= luminance(CLEAR_COLOR_FLOOR_HEX) ? fog : CLEAR_COLOR_FLOOR_HEX;
 }
 
-// Fog colour by sun altitude (radians): night below the horizon, warm haze near it, day haze above 25 deg.
-export function getFogColor(altitude) {
+// Overcast greys (sRGB 0..255): a dull dusk grey near the horizon and a light flat grey by day.
+const OVERCAST_DUSK = [0x6e, 0x72, 0x78];
+const OVERCAST_DAY = [0xb4, 0xb9, 0xbd];
+// Share of the overcast grey in the fog at full cloud cover (the fog keeps a trace of the hour's tint).
+const OVERCAST_FOG_SHARE = 0.85;
+
+// The colour a fully overcast sky takes at this sun altitude, 0..255: night stays the night colour.
+function overcastRgb(degrees) {
+  if (degrees <= 0) return NIGHT;
+  if (degrees <= LOW_SUN_DEGREES) return mix(NIGHT, OVERCAST_DUSK, degrees / LOW_SUN_DEGREES);
+  return mix(OVERCAST_DUSK, OVERCAST_DAY, clamp01((degrees - LOW_SUN_DEGREES) / (DAY_DEGREES - LOW_SUN_DEGREES)));
+}
+
+// The overcast sky colour as sRGB components (0..1), for the sky dome shader (mixed in after colour-space encoding).
+export function getOvercastSkySrgb(altitude) {
   const degrees = (altitude * 180) / Math.PI;
-  if (degrees <= 0) return toHex(NIGHT);
-  if (degrees <= LOW_SUN_DEGREES) return toHex(mix(NIGHT, LOW_SUN, degrees / LOW_SUN_DEGREES));
-  return toHex(mix(LOW_SUN, DAY, clamp01((degrees - LOW_SUN_DEGREES) / (DAY_DEGREES - LOW_SUN_DEGREES))));
+  return degrees <= 0 ? [...NIGHT_SKY_SRGB] : overcastRgb(degrees).map((v) => v / 255);
+}
+
+// Fog colour by sun altitude (radians): night below the horizon, warm haze near it, day haze above 25 deg.
+// overcast (0..1, weatherEffects.mapWeatherEffects) greys it toward the overcast sky of the same hour.
+export function getFogColor(altitude, overcast = 0) {
+  const degrees = (altitude * 180) / Math.PI;
+  let rgb;
+  if (degrees <= 0) rgb = NIGHT;
+  else if (degrees <= LOW_SUN_DEGREES) rgb = mix(NIGHT, LOW_SUN, degrees / LOW_SUN_DEGREES);
+  else rgb = mix(LOW_SUN, DAY, clamp01((degrees - LOW_SUN_DEGREES) / (DAY_DEGREES - LOW_SUN_DEGREES)));
+  return toHex(overcast > 0 ? mix(rgb, overcastRgb(degrees), clamp01(overcast) * OVERCAST_FOG_SHARE) : rgb);
 }
