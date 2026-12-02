@@ -29,7 +29,8 @@ weather/
 | Task | Location | Notes |
 |---|---|---|
 | Route or response change | `api/app.py` | Loads features and assembles endpoints |
-| Current weather | `collectors/kma_current.py` | Normalization and solar estimates |
+| Current weather | `collectors/kma_current.py` | Normalization and solar estimates; the hour's observation from 10 minutes past it |
+| Sky and rain "now" | `collectors/kma_nowcast.py`, `processors/weather_timeline.py` | Ultra-short-term forecast (issued every 30 min) drives `base_weather.sky*` and `nowcast_precipitation_type` |
 | Forecast timeline | `collectors/kma_forecast.py`, `processors/weather_timeline.py` | +1/+2/+3 hour frames |
 | Air quality | `collectors/air_quality.py` | External station lookup |
 | Element calculation | `processors/pipeline.py` | Microclimate then thermal index |
@@ -70,11 +71,13 @@ weather/
   with no usable data returns HTTP 503 with `Retry-After: 60` and
   `{"detail": {"code", "source", "reason", "message_ko", "message_en", "retry_after_s"}}`.
   `code` is `weather_upstream_unavailable` or `weather_api_key_missing`;
-  `source` is `kma_current`, `kma_forecast`, or `airkorea`. Unknown element ids
+  `source` is `kma_current`, `kma_forecast`, `kma_nowcast`, or `airkorea`. Unknown element ids
   keep their 404. Unexpected faults return 500 with `code: internal_error`,
   never raw exception text. Energy routes are separate.
 - **Freshness (C3).** Every 200 from those routes carries
-  `freshness: {weather, forecast, air_quality}`. Each entry has `source`
+  `freshness: {weather, forecast, air_quality}`; `/environment/full` adds
+  `nowcast` (a failed nowcast is `{"stale": true, "error": <kind>}` and the
+  sky falls back to the short-term forecast). Each entry has `source`
   (`live` or `cache`), `observed_at`, `fetched_at`, `age_seconds` (from
   `fetched_at`), and `stale`. Unused sources are `null`; a failed air-quality
   lookup is `{"stale": true, "error": <kind>}`. Sample-feature responses add

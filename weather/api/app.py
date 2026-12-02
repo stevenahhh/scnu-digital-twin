@@ -51,6 +51,7 @@ from weather.collectors.upstream import UpstreamError
 from weather.collectors.kma_current import fetch_kma_current
 from weather.collectors.air_quality import fetch_air_quality
 from weather.collectors.kma_forecast import fetch_kma_forecast
+from weather.collectors.kma_nowcast import fetch_kma_nowcast
 from weather.domain.environment import build_environment_result
 from weather.domain.zones import ZONES
 
@@ -58,7 +59,7 @@ from weather.domain.zones import ZONES
 from weather.processors.element_environment import build_element_environment_timeline, summarize_element_environment
 from weather.processors.pipeline import aggregate_by_zone, run_pipeline_all, run_pipeline_for_element
 from weather.processors.popup_formatter import format_popup_response
-from weather.processors.weather_timeline import build_weather_timeline, current_sky_from_forecast
+from weather.processors.weather_timeline import build_weather_timeline, current_sky_from_forecast, current_sky_from_nowcast
 
 
 # =========================================================
@@ -205,7 +206,7 @@ KST = timezone(timedelta(hours=9))
 WEATHER_CACHE = TTLCache(persist_path=config.WEATHER_CACHE_FILE or None)
 
 _AIR_QUALITY_FIELDS = ("pm10", "pm25", "o3", "khai_value", "khai_grade")
-_UPSTREAM_SOURCES = {"kma_current", "kma_forecast", "airkorea"}
+_UPSTREAM_SOURCES = {"kma_current", "kma_forecast", "kma_nowcast", "airkorea"}
 _INTERNAL_ERROR_DETAIL = {
     "code": "internal_error",
     "message_ko": "서버 내부 오류가 발생했습니다",
@@ -256,6 +257,15 @@ def _get_forecast() -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
     return rows, _freshness_entry(result, observed_at)
 
 
+def _get_nowcast() -> tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
+    """초단기예보는 장면 하늘을 더 새롭게 할 뿐이다. 장애면 None과 stale 표시로 저하하고 라우트는 단기예보로 계속한다."""
+    try:
+        result = _cached_upstream("kma_nowcast", lambda: fetch_kma_nowcast(), config.WEATHER_CACHE_TTL_KMA_NOWCAST_S)
+    except UpstreamError as exc:
+        return None, {"stale": True, "error": exc.kind}
+    return result.value, _freshness_entry(result, result.value.get("observed_at"))
+
+
 def _get_air_quality() -> tuple[Dict[str, Any], Dict[str, Any]]:
     """AirKorea 단독 장애는 오류 대신 null 필드 + stale 표시로 저하한다."""
     try:
@@ -270,7 +280,7 @@ def _get_air_quality() -> tuple[Dict[str, Any], Dict[str, Any]]:
 
 def _gather_upstreams(**fetchers):
     """Run upstream helpers concurrently; re-raise the first failure in argument order."""
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {name: executor.submit(fetch) for name, fetch in fetchers.items()}
         errors = {}
         results = {}
@@ -633,13 +643,16 @@ def get_environment_current():
 def get_environment_full():
     try:
         upstreams = _gather_upstreams(
-            current=_get_current_weather, forecast=_get_forecast, air=_get_air_quality
+            current=_get_current_weather, forecast=_get_forecast, nowcast=_get_nowcast, air=_get_air_quality
         )
         current_weather, weather_freshness = upstreams["current"]
         forecast_rows, forecast_freshness = upstreams["forecast"]
+        nowcast, nowcast_freshness = upstreams["nowcast"]
         air_quality, air_freshness = upstreams["air"]
         result = _build_zone_environment(current_weather, air_quality)
+        # 지금 시각의 하늘: 초단기예보(30분마다)가 있으면 그것을, 없으면 단기예보 칸을 쓴다.
         result["base_weather"].update(current_sky_from_forecast(forecast_rows, current_weather))
+        result["base_weather"].update(current_sky_from_nowcast(nowcast, current_weather))
         forecast = forecast_rows[:12]
         weather_timeline = build_weather_timeline(forecast, current_weather)
         features = _load_element_features()
@@ -654,6 +667,7 @@ def get_environment_full():
             "weather": weather_freshness,
             "forecast": forecast_freshness,
             "air_quality": air_freshness,
+            "nowcast": nowcast_freshness,
         }, features))
     except Exception as exc:
         raise _weather_http_error(exc) from None
