@@ -48,7 +48,7 @@
       },
       "properties": {
         "id": "RD_001",
-        "name": "생명대1호관4길",
+        "name": "생명대 1호관",
         "kind": "interior",
         "external_ids": {
           "osm_way": null,

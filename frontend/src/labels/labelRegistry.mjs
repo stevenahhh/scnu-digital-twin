@@ -66,6 +66,7 @@ function codeOf(elementId, dataElementId, elementNames) {
 
 // 표시 이름: 기존 요소와 연결된 대리 노드는 요소 이름, 그 밖에는 앵커 라벨에서 앞의 대장 코드와 '(추정)'을 뗀 이름.
 function nameOf(anchor, dataElementId, elementNames) {
+  if (dataElementId === "BLD_B3") return { displayName: "생명대 1호관", estimated: false };
   const raw = anchor.proxy && !anchor.displayName?.endsWith(" · 공사 중") && elementNames.has(dataElementId) && dataElementId !== anchor.elementId
     ? elementNames.get(dataElementId)
     : anchor.displayName;
@@ -181,6 +182,7 @@ export function buildLabelRegistry({ elements = [], anchors = [], presets = [] }
             ...new Set(
               [
                 entry.displayName,
+                entry.dataElementId === "BLD_B3" ? elementNames.get(entry.dataElementId) : null,
                 rest.shortName,
                 entry.code,
                 ...(ALIAS_BY_CODE_PREFIX[entry.code?.[0]] ?? []),

@@ -2055,7 +2055,7 @@
       "type": "Feature",
       "properties": {
         "route_id": "campus_rz-065",
-        "name": "생명대1호관4길 중심선",
+        "name": "생명대 1호관 중심선",
         "allowed_types": [
           "car",
           "scooter"
