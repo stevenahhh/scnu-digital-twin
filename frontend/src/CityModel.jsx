@@ -23,6 +23,7 @@ import {
 import { isAnchorOccludedByTerrain } from "./utils/campusLabelVisibility.mjs";
 import { CAMERA_PRESETS, D4_CAMERA_OFFSET, focusViewFrom } from "./camera/cameraPresets.mjs";
 import { useFlyTo } from "./camera/useFlyTo.mjs";
+import { CampusEvents } from "./events/CampusEvents";
 import { frameDampingFactor, isCameraStepEvent } from "./camera/cameraCommands.mjs";
 import { CampusLabelLayer } from "./labels/CampusLabelLayer.jsx";
 import { resolveLabelBand } from "./labels/labelBands.mjs";
@@ -1273,12 +1274,14 @@ export function CityModel({
   });
 
   // 고른 건물·묶음 쪽으로 800ms 비행한다. 지금 카메라가 있는 방위에서 D4 시점과 같은 거리로 다가간다.
+  // kind: building(건물 시점 거리), cluster(묶음), nearby(주변 요소: 지금 방위에서 85 % 거리), front(행사 안내판: 남쪽 정면 위).
   const flyToFocus = (point, kind = "building") => {
     const target = point.toArray();
     const controls = controlsRef?.current;
-    const view = kind === "nearby" && controls
-      ? { target, position: camera.position.clone().sub(controls.target).multiplyScalar(.85).add(point).toArray() }
-      : focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
+    let view;
+    if (kind === "front") view = { position: [point.x, point.y + 35, point.z + 90], target };
+    else if (kind === "nearby" && controls) view = { target, position: camera.position.clone().sub(controls.target).multiplyScalar(.85).add(point).toArray() };
+    else view = focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
     const flown = flyFocus({ id: "focus", buildingFocus: kind === "building", ...view }, {
       onFinish: () => { focusFlightRef.current = false; },
       onCancel: () => { focusFlightRef.current = false; },
@@ -1466,6 +1469,9 @@ export function CityModel({
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
+      {!editing && !labelsHidden && !presentation && (
+        <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "front")} />
+      )}
       </group>
       <ModelEditorScene scene={scene} controlsRef={controlsRef} />
     </>
