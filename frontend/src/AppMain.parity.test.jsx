@@ -8,7 +8,25 @@ const installationClient = {
   getRepresentative: vi.fn(async () => null),
 };
 
-vi.mock("@react-three/fiber", () => ({ Canvas: ({ children }) => <div>{children}</div> }));
+vi.mock("@react-three/fiber", async () => {
+  const React = await import("react");
+  const canvas = { invalidate() {} };
+  return {
+    Canvas: ({ children }) => <div>{children}</div>,
+    useThree: select => select(canvas),
+    useFrame(callback, priority) {
+      const latest = React.useRef(callback);
+      latest.current = callback;
+      React.useEffect(() => {
+        if (priority !== -2) return;
+        let frame;
+        const tick = () => { latest.current(); frame = requestAnimationFrame(tick); };
+        frame = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(frame);
+      }, [priority]);
+    },
+  };
+});
 // OrbitControls는 실제 three EventDispatcher 위에 얼임 잡은 가짜 컨트롤을 ref로 내준다. 시점 비행이 진짜 start/end 이벤트와
 // camera.position/target 갱신을 거치는지 보기 위해서다. useProgress는 테스트마다 바꿀 수 있는 상태를 돌려준다.
 const controlsMock = vi.hoisted(() => ({ current: null, create: null }));
@@ -20,7 +38,7 @@ vi.mock("@react-three/drei", async () => {
   class FakeControls extends EventDispatcher {
     constructor() {
       super();
-      this.object = { position: new Vector3(0, 260, 260) };
+      this.object = { position: new Vector3(0, 260, 260), userData: {} };
       this.target = new Vector3(0, 0, 0);
       this.updates = 0;
       this.events = [];

@@ -53,7 +53,7 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   // 시점 비행이 보낸 start는 사용자 조작이 아니므로 투어와 눌린 표시를 그대로 둔다. 단추·키 한 단계 이동은 해상도를 낮추지 않는다
   // (연속 제스처와 비행만 낮춘다). 카메라가 시점에서 벗어나므로 눌린 표시와 투어는 풀린다.
   const handleOrbitStart = useCallback((event) => {
-    if (!isCameraStepEvent(event)) onOrbitStart();
+    if (!isCameraStepEvent(event)) onOrbitStart(event);
     if (isFlyToEvent(event)) return;
     stopTour();
     setActivePresetId(null);

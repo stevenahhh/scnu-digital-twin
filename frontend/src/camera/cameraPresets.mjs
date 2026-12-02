@@ -10,6 +10,13 @@ export const OVERVIEW_PRESET_ID = "overview";
 export const D4_PRESET_ID = "d4";
 export const D4_CAMERA_OFFSET = Object.freeze([60, 50, 60]);
 export const FLY_DURATION_MS = 800;
+// Legacy selection flight: move eye and look-at together along straight segments.
+export function legacyFocusView(from, to, progress) {
+  const x = Math.min(1, Math.max(0, progress));
+  const t = x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+  const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * t);
+  return { position: mix(from.position, to.position), target: mix(from.target, to.target) };
+}
 export const TOUR_INTERVAL_MS = 6000;
 
 export const CLUSTER_OFFSET = Object.freeze([0, 150, 150]);

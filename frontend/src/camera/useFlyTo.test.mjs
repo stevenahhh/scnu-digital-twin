@@ -64,6 +64,20 @@ test("a flight can carry its own duration", () => {
   assert.equal(finished, 1);
 });
 
+test("Legacy focus moves the eye and target along straight paths with quadratic timing", () => {
+  const clock = fakeClock();
+  const engine = createFlyTo(clock);
+  const views = [];
+  engine.start({ from, to, legacyFocus: true, apply: view => views.push(view) });
+  for (const [ms, t] of [[200,.125],[200,.5],[200,.875],[200,1]]) {
+    clock.advance(ms);
+    assert.deepEqual(views.at(-1), {
+      position: to.position.map(v => v*t), target: to.target.map(v => v*t),
+    });
+  }
+  assert.equal(engine.isActive(), false);
+});
+
 test("a stalled rendering frame advances a capped flight by one small step", () => {
   const clock = fakeClock();
   const engine = createFlyTo({ ...clock, durationMs: 300, maxFrameStepMs: 40 });
