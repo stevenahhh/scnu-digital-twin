@@ -15,8 +15,8 @@ class BehaviorManager:
         profiles = self.config[agent_type]
         names = list(profiles)
         weights = [float(profiles[name].get("weight", 1)) for name in names]
-        if agent_type == "scooter" and scenario.get("scooter", {}).get("aggressive_ratio") is not None:
-            ratio = float(scenario["scooter"]["aggressive_ratio"])
+        if "aggressive" in profiles and scenario.get(agent_type, {}).get("aggressive_ratio") is not None:
+            ratio = float(scenario[agent_type]["aggressive_ratio"])
             weights = [ratio if name == "aggressive" else (1 - ratio) / max(1, len(names) - 1) for name in names]
         name = self.random.choices(names, weights=weights, k=1)[0]
         values = {key: value for key, value in profiles[name].items() if key != "weight"}

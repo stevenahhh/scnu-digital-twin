@@ -75,13 +75,50 @@ async def _snapshot() -> Dict:
     }
 
 
+def _autostart_enabled() -> bool:
+    return os.getenv("SIMULATION_AUTOSTART", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _keepalive_seconds() -> float:
+    return max(5.0, float(os.getenv("SIMULATION_KEEPALIVE_SECONDS", "60")))
+
+
+def _autostart() -> None:
+    """Start the scenario named by `autostart` in sample_scenario.json, so the server runs with no browser attached."""
+    global runtime_status
+    engine = _engine()
+    if not _autostart_enabled() or not engine or not engine.scenarios.autostart:
+        return
+    engine.start(scenario_name=engine.scenarios.autostart)
+    runtime_status = "running"
+
+
+def _keep_alive(now: float, idle_since: Optional[float]) -> Optional[float]:
+    """Resume a paused or stopped autostart server after SIMULATION_KEEPALIVE_SECONDS; returns the new idle start."""
+    global runtime_status
+    engine = _engine()
+    if not _autostart_enabled() or not engine or not engine.scenarios.autostart or engine.status == "running":
+        return None
+    if idle_since is None or now - idle_since < _keepalive_seconds():
+        return now if idle_since is None else idle_since
+    # a stopped engine keeps the scenario a client last configured; only the first start picks the autostart one
+    if engine.status == "paused":
+        engine.resume()
+    else:
+        engine.start()
+    runtime_status = "running"
+    return None
+
+
 async def _simulation_loop() -> None:
     global runtime_time
     previous = time.monotonic()
+    idle_since: Optional[float] = None
     while True:
         started = time.monotonic()
         delta = min(started - previous, 0.5)
         previous = started
+        idle_since = _keep_alive(started, idle_since)
         if runtime_status == "running":
             await provider.step(delta if _engine() else delta * runtime_speed)
             if not _engine():
@@ -130,6 +167,7 @@ async def _weather_loop() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global loop_task, weather_task
+    _autostart()
     loop_task = asyncio.create_task(_simulation_loop(), name="simulation-loop")
     weather_task = asyncio.create_task(_weather_loop(), name="simulation-weather")
     try:
@@ -173,6 +211,12 @@ async def simulation_status():
         "simulation_time": engine.simulation_time if engine else runtime_time,
         "speed_multiplier": engine.speed_multiplier if engine else runtime_speed,
         "scenario": engine.scenario_name if engine else None,
+        "scenario_label": engine.scenario.get("label") if engine else None,
+        "autostart": {
+            "enabled": bool(_autostart_enabled() and engine and engine.scenarios.autostart),
+            "scenario": engine.scenarios.autostart if engine else None,
+            "keepalive_seconds": _keepalive_seconds(),
+        },
         "available_scenarios": engine.scenarios.names() if engine else [],
         "provider": type(provider).__name__,
         "provider_message": provider_message,

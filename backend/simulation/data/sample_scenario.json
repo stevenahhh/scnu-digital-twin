@@ -1,6 +1,8 @@
 {
   "default": "normal",
+  "autostart": "exhibition_calm",
   "scenarios": {
+    "exhibition_calm": {"label": "전시 · 저위험", "counts": {"car": 2, "person": 24, "scooter": 2}, "speed_multiplier": 0.6, "jaywalking_probability": 0.0, "wrong_way_probability": 0.0, "probability_caps": {"jaywalking_probability": 0.0, "wrong_way_probability": 0.0}, "car": {"aggressive_ratio": 0.0}, "scooter": {"aggressive_ratio": 0.0}, "risk_events_enabled": true},
     "normal": {"label": "일반", "counts": {"car": 30, "person": 100, "scooter": 30}, "speed_multiplier": 1.0, "jaywalking_probability": 0.01, "risk_events_enabled": true},
     "rush_hour": {"label": "혼잡 시간", "counts": {"car": 45, "person": 140, "scooter": 40}, "speed_multiplier": 0.8, "jaywalking_probability": 0.03, "risk_events_enabled": true},
     "morning_rush": {"label": "오전 등교", "counts": {"car": 45, "person": 140, "scooter": 40}, "speed_multiplier": 0.8, "jaywalking_probability": 0.03, "risk_events_enabled": true},

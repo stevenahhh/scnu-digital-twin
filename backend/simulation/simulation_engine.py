@@ -161,8 +161,8 @@ class SimulationEngine:
             "active": True,
             "visible": True,
             "signal_violation": False,
-            "wrong_way": entity_type == "scooter" and self.random.random() < max(float(self.scenario.get("wrong_way_probability", 0)), float(behavior.get("wrong_way_probability", 0))),
-            "jaywalking": entity_type == "person" and self.random.random() < max(float(self.scenario.get("jaywalking_probability", 0)), float(behavior.get("jaywalking_probability", 0))),
+            "wrong_way": entity_type == "scooter" and self.random.random() < self._violation_probability("wrong_way_probability", behavior),
+            "jaywalking": entity_type == "person" and self.random.random() < self._violation_probability("jaywalking_probability", behavior),
             "emergency": bool(self.scenario.get("emergency_vehicle")) and entity_type == "car" and self.entity_counters[entity_type] == 1,
             "behavior_profile": behavior,
             "dimensions": dict(self.risk_engine.agent_dimensions[entity_type]),
@@ -177,6 +177,12 @@ class SimulationEngine:
         self._update_spatial_state(entity, path, 0)
         self.statistics_manager.register(entity, self.simulation_time)
         return entity
+
+    def _violation_probability(self, key: str, behavior: Dict) -> float:
+        """The larger of the scenario and profile probability, lowered to the scenario's probability_caps entry when it has one."""
+        value = max(float(self.scenario.get(key, 0)), float(behavior.get(key, 0)))
+        cap = self.scenario.get("probability_caps", {}).get(key)
+        return value if cap is None else min(value, float(cap))
 
     def _spawn_entities(self, counts: Dict[str, int]) -> None:
         self.entities.clear()
