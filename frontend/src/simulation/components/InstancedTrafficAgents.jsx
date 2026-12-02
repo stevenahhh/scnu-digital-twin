@@ -2,26 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { simulationHeadingToThree, simulationToThree } from "../utils/coordinateTransform";
-import { agentMatrix, createAgentParts, instanceCapacity, personBob, riskRingColor } from "../utils/agentInstances.mjs";
+import { agentMatrix, agentModelScale, createAgentParts, instanceCapacity, personBob, riskRingColor } from "../utils/agentInstances.mjs";
 import { contactShadowResources, contactShadowSize } from "./ContactShadow";
 import { SELECTION_HEX } from "../../ui/sceneTokens.mjs";
 
 // 교통 에이전트를 종류·부품마다 InstancedMesh 하나로 그린다. 에이전트가 몇 대든 드로우콜은 부품 수(차 3~4, 사람 2,
-// 킥보드 3)에 위험 고리·선택 고리·접촉 그림자 몇 개를 더한 만큼이다. 위치·방향 보간은 TrafficEntity와 같은 식이다.
+// 킥보드 3)에 위험 고리·선택 고리·접촉 그림자 몇 개를 더한 만큼이다.
 // 클릭·호버는 보이지 않는 인스턴스 구(반지름 2.1)로 받는다(레이캐스트는 visible과 무관하게 맞는다).
 const TYPES = ["car", "person", "scooter"];
-const SCRATCH_TARGET = new THREE.Vector3();
 const SCRATCH_MATRIX = new THREE.Matrix4();
 const SCRATCH_COLOR = new THREE.Color();
 const SCRATCH_SCALE = new THREE.Vector3();
+const MODEL_SCALE = new THREE.Vector3();
 const SHADOW_MATRIX = new THREE.Matrix4();
 const BODY_MATRIX = new THREE.Matrix4();
-
-function dampAngle(current, target, factor) {
-  let difference = (target - current + Math.PI) % (Math.PI * 2) - Math.PI;
-  if (difference < -Math.PI) difference += Math.PI * 2;
-  return current + difference * factor;
-}
 
 function createMaterial({ type, roughness }, extra = {}) {
   return type === "basic"
@@ -77,18 +71,14 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
     selectedRing.geometry.dispose(); selectedRing.material.dispose();
   }, [parts, selectedRing]);
 
-  // 에이전트별 보간 상태(id -> 위치·방향). 사라진 에이전트는 다음 프레임에 지운다.
-  const motion = useRef(new Map());
   const hitIds = useRef([]);
   const entitiesRef = useRef(entities);
   entitiesRef.current = entities;
   const selectedRef = useRef(selectedAgentId);
   selectedRef.current = selectedAgentId;
 
-  useFrame(({ clock }, delta) => {
-    const smoothing = 1 - Math.exp(-10 * Math.min(delta, 0.1));
+  useFrame(({ clock }) => {
     const list = entitiesRef.current;
-    const seen = new Set();
     const counts = Object.fromEntries(TYPES.map((type) => [type, meshes.byType[type].map(() => 0)]));
     let hitCount = 0;
     let ringCount = 0;
@@ -103,17 +93,10 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
       if (Number.isFinite(resolvedY)) target.y = resolvedY;
       if (![target.x, target.y, target.z].every(Number.isFinite)) continue;
       const heading = simulationHeadingToThree(entity.heading, coordinateConfig);
-      let state = motion.current.get(entity.id);
-      if (!state) {
-        state = { position: new THREE.Vector3(target.x, target.y, target.z), heading };
-        motion.current.set(entity.id, state);
-      } else {
-        state.position.lerp(SCRATCH_TARGET.set(target.x, target.y, target.z), smoothing);
-        state.heading = dampAngle(state.heading, heading, smoothing);
-      }
-      seen.add(entity.id);
-
-      const base = agentMatrix(SCRATCH_MATRIX, state.position, state.heading);
+      // All bodies use the same server tick. Independent easing can cut across a
+      // sidewalk corner or sweep a respawn through the occupied lane.
+      const scale = agentModelScale(MODEL_SCALE, entity, coordinateConfig?.scale);
+      const base = agentMatrix(SCRATCH_MATRIX, target, heading);
       meshes.hit.setMatrixAt(hitCount, base);
       hitIds.current[hitCount] = entity.id;
       hitCount += 1;
@@ -126,17 +109,17 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
       if (contactShadows) {
         const size = contactShadowSize(entity.type);
         if (size) {
-          meshes.shadow.setMatrixAt(shadowCount, agentMatrix(SHADOW_MATRIX, state.position, state.heading, 0,
-            SCRATCH_SCALE.set(size[0], 1, size[1])));
+          meshes.shadow.setMatrixAt(shadowCount, agentMatrix(SHADOW_MATRIX, target, heading, 0,
+            SCRATCH_SCALE.set(size[0] * scale.x, 1, size[1] * scale.z)));
           shadowCount += 1;
         }
       }
       if (entity.id === selectedRef.current) {
         selectedRing.visible = true;
-        selectedRing.position.copy(state.position);
-        selectedRing.rotation.set(0, state.heading, 0);
+        selectedRing.position.copy(target);
+        selectedRing.rotation.set(0, heading, 0);
       }
-      const body = agentMatrix(BODY_MATRIX, state.position, state.heading, personBob(entity, clock.elapsedTime));
+      const body = agentMatrix(BODY_MATRIX, target, heading, personBob(entity, clock.elapsedTime) * scale.y, scale);
       typeParts.forEach(({ part, mesh }, index) => {
         if (part.only && !part.only(entity)) return;
         const at = counts[entity.type][index];
@@ -145,7 +128,6 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
         counts[entity.type][index] = at + 1;
       });
     }
-    for (const id of motion.current.keys()) if (!seen.has(id)) motion.current.delete(id);
 
     // 인스턴스가 0개인 InstancedMesh도 그리면 빈 드로우콜이 남으므로 숨긴다(hit은 늘 숨김, 레이캐스트만 받는다).
     const finish = (mesh, count) => {

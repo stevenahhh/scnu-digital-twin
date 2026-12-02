@@ -9,7 +9,7 @@ const EMPTY_STATS = {
   active_agents: { car: 0, person: 0, scooter: 0 },
   completed_trips: { car: 0, person: 0, scooter: 0 },
   average_travel_time: { car: 0, person: 0, scooter: 0 },
-  risk_events: { car_person: 0, car_scooter: 0, person_scooter: 0 },
+  risk_events: { car_car: 0, car_person: 0, car_scooter: 0, person_scooter: 0 },
   near_miss_count: 0,
   current_risks: 0,
 };
@@ -53,7 +53,10 @@ export function parseSimulationMessage(raw) {
   }
   return {
     simulationTime: Number.isFinite(Number(payload.simulation_time)) ? Number(payload.simulation_time) : 0,
+    scheduledIncident: parseScheduledIncident(payload.scheduled_incident),
     status: ["running", "paused", "stopped"].includes(payload.status) ? payload.status : "stopped",
+    scenario: typeof payload.scenario === "string" ? payload.scenario : null,
+    configuredCounts: payload.configured_counts ?? null,
     entities,
     riskEvents: Array.isArray(payload.risk_events) ? payload.risk_events.filter((event) => event?.event_id) : [],
     statistics: { ...EMPTY_STATS, ...(payload.statistics || {}), network_provenance: normalizeNetworkProvenance(payload.statistics?.network_provenance) },
@@ -62,6 +65,13 @@ export function parseSimulationMessage(raw) {
     demandProfile: payload.demand_profile || "daytime",
     timeline: Array.isArray(payload.timeline) ? payload.timeline : [],
   };
+}
+
+function parseScheduledIncident(incident) {
+  if (!incident || !["approach", "contact", "clearing"].includes(incident.phase)) return null;
+  const cars = incident.vehicles;
+  if (!Array.isArray(cars) || cars.length !== 2 || cars[0]?.id === cars[1]?.id) return null;
+  return cars.every(car => validEntity(car) && car.type === "car") ? incident : null;
 }
 
 // 같은 에이전트(아이디와 모든 필드가 같음)면 true. 일시 정지·정지한 서버도 매 틱 같은 스냅숏을 보내므로,
@@ -90,6 +100,7 @@ export function createSimulationStore() {
     status: "stopped",
     entities: new Map(),
     riskEvents: [],
+    scheduledIncident: null,
     statistics: { ...EMPTY_STATS },
     trafficLights: [],
     weather: {},
@@ -147,7 +158,7 @@ export function createSimulationStore() {
       emit();
     },
     reset() {
-      state = { ...state, simulationTime: 0, status: "stopped", entities: new Map(), riskEvents: [], timeline: [], statistics: { ...EMPTY_STATS }, selectedAgentId: null, selectedAgentDetails: null, selectionError: null };
+      state = { ...state, simulationTime: 0, status: "stopped", entities: new Map(), riskEvents: [], scheduledIncident: null, timeline: [], statistics: { ...EMPTY_STATS }, selectedAgentId: null, selectedAgentDetails: null, selectionError: null };
       emit();
     },
   };

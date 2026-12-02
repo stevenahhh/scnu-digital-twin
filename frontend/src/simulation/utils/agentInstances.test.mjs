@@ -2,10 +2,37 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { EMERGENCY_HEX } from "../../ui/sceneTokens.mjs";
-import { agentMatrix, createAgentParts, instanceCapacity, personBob, riskRingColor, RISK_RING_FALLBACK } from "./agentInstances.mjs";
+import { agentMatrix, agentModelScale, createAgentParts, instanceCapacity, personBob, riskRingColor, RISK_RING_FALLBACK } from "./agentInstances.mjs";
+import { CAMPUS_TRAFFIC_COORDINATE_CONFIG } from "./campusTrafficCoordinates.mjs";
+import { readFileSync } from "node:fs";
 import { RISK_COLORS } from "./riskColors.mjs";
 
 const box = (geometry) => { geometry.computeBoundingBox(); return geometry.boundingBox; };
+
+test("rendered traffic meshes fit the simulation footprints in metres, including scooter end caps", () => {
+  const { agent_dimensions } = JSON.parse(readFileSync(new URL("../../../../backend/simulation/data/risk_config.json", import.meta.url)));
+  const parts = createAgentParts();
+  const sceneScale = CAMPUS_TRAFFIC_COORDINATE_CONFIG.scale;
+  for (const [type, meshes] of Object.entries(parts)) {
+    const dimensions = agent_dimensions[type];
+    const fitted = agentModelScale(new THREE.Vector3(), { type, dimensions }, sceneScale).divideScalar(sceneScale);
+    const defaultFit = agentModelScale(new THREE.Vector3(), { type }, 1);
+    assert.ok(fitted.distanceTo(defaultFit) < 1e-6);
+    for (const { geometry } of meshes) {
+      const vertices = geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = Math.abs(vertices.getX(i) * fitted.x), z = Math.abs(vertices.getZ(i) * fitted.z);
+        if (type === "person") assert.ok(Math.hypot(x, z) <= dimensions.radius + 1e-6);
+        if (type === "car") assert.ok(x <= dimensions.width / 2 + 1e-6 && z <= dimensions.length / 2 + 1e-6);
+        if (type === "scooter") {
+          const beyondAxis = Math.max(0, z - (dimensions.length - dimensions.width) / 2);
+          assert.ok(Math.hypot(x, beyondAxis) <= dimensions.width / 2 + 1e-6);
+        }
+      }
+      geometry.dispose();
+    }
+  }
+});
 
 test("each agent type has the parts of its per-agent component, with their offsets baked in", () => {
   const parts = createAgentParts();

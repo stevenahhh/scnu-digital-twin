@@ -6,7 +6,8 @@ import { RISK_COLORS } from "../utils/riskColors.mjs";
 export function RiskEventLayer({ coordinateConfig, resolveHeight }) {
   const markers = useSimulationStore((state) => {
     const ids = new Set(state.riskEvents.slice(0, 10).flatMap((event) => event.object_ids || []));
-    return Array.from(ids).map((id) => state.entities.get(id)).filter(Boolean);
+    return Array.from(ids).map((id) => state.entities.get(id))
+      .filter(entity => entity && ["caution", "warning", "danger"].includes(entity.risk_level));
   });
   return markers.map((entity) => {
     const position = simulationToThree(entity, coordinateConfig);

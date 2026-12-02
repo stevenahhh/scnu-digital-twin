@@ -165,6 +165,7 @@ function Sections({ payload, estimate }) {
 // compare는 비교 대상이 있을 때 부르는 쪽이 넘기는 `비교 열기` 단추, onOpenIndoor는 D4를 골랐을 때의 `실내 보기`다.
 // notice는 이 건물에 걸린 공사·행사 알림(시뮬레이션 시나리오)이다.
 export function SelectionInspector({
+  parking = null,
   notice = null, title, popup, estimate: glbEstimate = null, gateText = null, onClose, onShowAll, onCompare = null, compare = null, onOpenIndoor = null, className,
 }) {
   const { data, loading = false, error = null, errorStatus = null, errorDetail, retry, lastData } = popup;
@@ -227,6 +228,7 @@ export function SelectionInspector({
       </div>
 
       {noticeText && <Alert tone="warning" source="campus-restriction" title={noticeText.status} message={noticeText.detail || "시뮬레이션 시나리오입니다"} />}
+      {parking}
 
       {shown && !loading && (
         <div data-qa="inspector-headline" className="flex flex-wrap items-center justify-between gap-2">

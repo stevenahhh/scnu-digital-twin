@@ -13,6 +13,7 @@ import { useSceneWeather } from "./weather/useSceneWeather.mjs";
 import { isD4ElementId } from "./utils/d4BuildingData.mjs";
 import { CampusHud } from "./components/CampusHud";
 import { SceneLoadingNotice } from "./components/SceneLoadingNotice";
+import { BuildingParking } from "./panel/BuildingParking";
 import { SelectionInspector } from "./panel/SelectionInspector";
 import { CompareButton, ComparisonPane } from "./panel/ComparisonPane";
 import { useComparisonSet } from "./state/useComparisonSet.mjs";
@@ -186,6 +187,7 @@ function Dashboard() {
     <ComparisonPane ids={comparison.ids} onRemove={comparison.remove} onClose={() => comparison.setOpen(false)} />
   ) : isCampus && selection.selectedId ? (
     <SelectionInspector
+      parking={<BuildingParking elementId={selection.selectedId} />}
       notice={buildingNotice(restrictions.items, selection.selectedId)}
       title={panelTitle}
       popup={popup}
