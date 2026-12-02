@@ -522,7 +522,8 @@ describe("Main and VWorld feature parity", () => {
     // HUD에는 피드 갱신 표시와 새로 고침 단추가 없다. 날짜·시각 입력은 시각 값 단추의 팝오버 안에 있다.
     expect(container.querySelector('[data-qa="campus-hud"] [data-qa="freshness-stamp"]')).toBeNull();
     expect(screen.queryByLabelText("장면 날짜")).toBeNull();
-    const expected = [search, menu, route, medSite, more, timeValue, now, play, slider, ...cameraButtons];
+    const drone = screen.getByRole("button", { name: "드론 비행 시작" });
+    const expected = [search, menu, route, medSite, drone, more, timeValue, now, play, slider, ...cameraButtons];
 
     const reached = [];
     for (let i = 0; i < expected.length; i += 1) {

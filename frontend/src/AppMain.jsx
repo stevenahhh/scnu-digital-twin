@@ -6,6 +6,7 @@ import { clearCampusModel } from "./render/CampusScene";
 import { useCampusRendering } from "./render/useCampusRendering.mjs";
 import { useInteractionDpr } from "./render/interactionDpr.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS } from "./settings/qualityPreset.mjs";
+import { useCampusDrone } from "./camera/useCampusDrone.mjs";
 import { useCampusCamera } from "./camera/useCampusCamera.mjs";
 import { CAMERA_PRESETS, D4_PRESET_ID } from "./camera/cameraPresets.mjs";
 import { useSceneWeather } from "./weather/useSceneWeather.mjs";
@@ -173,11 +174,12 @@ function Dashboard() {
     pickBuilding: handleSearchPick, openRoofEditor: openRecommendation,
     closeOverlays: () => { comparison.setOpen(false); presentation.exit(); },
   });
-  // 대기 화면: 5분 동안 입력이 없거나 조작 대시보드의 `대기모드로 들어가기`가 오면 드론 카메라가 캠퍼스를 돈다.
+  // 조작 대시보드의 원격 대기 화면과 일반 드론 비행은 카메라를 차례로 사용한다.
   const airshot = useIdleAirshot({
-    controlsRef: orbitControlsRef, canvasStateRef, camera,
+    controlsRef: orbitControlsRef, canvasStateRef, camera, timeoutMs: null,
     onEnter: () => { if (!isCampus) flow.exitD4Section(); },
   });
+  const drone = useCampusDrone(camera, isCampus && !isSceneLoading && !airshot.active && !presentation.presenting && !editing);
   // 인스펙터 제목: 고른 건물의 레지스트리 이름, 없으면 클릭한 메시의 이름.
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = comparison.open ? (
@@ -216,7 +218,7 @@ function Dashboard() {
         onTogglePresentation={presentation.toggle}
         tour={camera.touring ? tourPosition(CAMERA_PRESETS, camera.activePresetId) : null}
         moreMenu={moreMenu}
-        camera={camera}
+        camera={{ ...camera, ...drone }}
         clock={clock}
         playing={isTimePlaying}
         onPlayingChange={setIsTimePlaying}

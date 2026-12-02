@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useRef, useState } from "react";
-import { ArrowLeft, CloudSun, Hospital, Navigation, Pause, Play, Presentation } from "lucide-react";
+import { ArrowLeft, CloudSun, Drone, Hospital, Navigation, Pause, Play, Presentation } from "lucide-react";
 import { Button } from "../ui/Button.jsx";
 import { cx } from "../ui/cx.mjs";
 import { CAMERA_PRESETS } from "../camera/cameraPresets.mjs";
@@ -108,6 +108,12 @@ export const CampusHud = forwardRef(function CampusHud(
             icon={<span aria-hidden="true" className="text-lg leading-none">🐈</span>}
             onClick={() => { onLeaveInterior?.(); camera.visitNextCat(); }}
             className="pointer-events-auto shrink-0" />
+        )}
+        {!medSite && camera.toggleDrone && (
+          <Button iconOnly label={camera.droneFlying ? "드론 비행 멈추기" : "드론 비행 시작"}
+            data-qa="campus-drone" aria-pressed={camera.droneFlying}
+            icon={<Drone aria-hidden="true" className="size-5" />}
+            onClick={camera.toggleDrone} className={cx("pointer-events-auto shrink-0", PRESSED)} />
         )}
         <div className={cx("ml-auto flex shrink-0 items-center gap-2", FOLLOW_MOTION)} style={follow.style}>
           {moreMenu}

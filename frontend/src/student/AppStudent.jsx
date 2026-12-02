@@ -5,6 +5,7 @@ import { clearCampusModel } from "../render/CampusScene";
 import { useCampusRendering } from "../render/useCampusRendering.mjs";
 import { useInteractionDpr } from "../render/interactionDpr.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS } from "../settings/qualityPreset.mjs";
+import { useCampusDrone } from "../camera/useCampusDrone.mjs";
 import { useCampusCamera } from "../camera/useCampusCamera.mjs";
 import { CAMERA_PRESETS, D4_PRESET_ID } from "../camera/cameraPresets.mjs";
 import { useSceneWeather } from "../weather/useSceneWeather.mjs";
@@ -146,9 +147,10 @@ export default function AppStudent() {
     tabs: STUDENT_TAB_VALUES, isCampus, camera, flow, panelState, setActiveTab, pickBuilding: handleSearchPick, closeOverlays: noop,
   });
   const airshot = useIdleAirshot({
-    controlsRef: orbitControlsRef, canvasStateRef, camera,
+    controlsRef: orbitControlsRef, canvasStateRef, camera, timeoutMs: null,
     onEnter: () => { if (!isCampus) flow.exitD4Section(); },
   });
+  const drone = useCampusDrone(camera, isCampus && !isSceneLoading && !airshot.active);
   const panelTitle = selection.selectedId ? flow.selectionTitle || selection.selectedTitle || selection.selectedId : "";
   const inspector = isCampus && selection.selectedId ? (
     <SelectionInspector
@@ -179,7 +181,7 @@ export default function AppStudent() {
             accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
           />
         )}
-        camera={camera}
+        camera={{ ...camera, ...drone }}
         clock={clock}
         playing={isTimePlaying}
         onPlayingChange={setIsTimePlaying}

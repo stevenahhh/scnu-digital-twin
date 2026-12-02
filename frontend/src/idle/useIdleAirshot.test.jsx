@@ -22,10 +22,10 @@ function fakeControls() {
   return { controls, starts };
 }
 
-function Screen({ controls, camera, onEnter }) {
+function Screen({ controls, camera, onEnter, timeoutMs }) {
   const controlsRef = useRef(controls);
   const canvasStateRef = useRef(null);
-  const airshot = useIdleAirshot({ controlsRef, canvasStateRef, camera, onEnter });
+  const airshot = useIdleAirshot({ controlsRef, canvasStateRef, camera, onEnter, timeoutMs });
   return (
     <>
       <span data-testid="mode">{airshot.active ? "idle" : "live"}</span>
@@ -43,11 +43,11 @@ const expectView = (actual, expected) => {
 const advance = (ms) => act(async () => { vi.advanceTimersByTime(ms); });
 const mode = () => screen.getByTestId("mode").textContent;
 
-function setup() {
+function setup(timeoutMs) {
   const { controls, starts } = fakeControls();
   const camera = { stopTour: vi.fn() };
   const onEnter = vi.fn();
-  render(<Screen controls={controls} camera={camera} onEnter={onEnter} />);
+  render(<Screen controls={controls} camera={camera} onEnter={onEnter} timeoutMs={timeoutMs} />);
   return { controls, starts, camera, onEnter };
 }
 
@@ -79,6 +79,14 @@ describe("useIdleAirshot", () => {
     expect(flown.position).not.toEqual(airshotView(0).position);
     expect(flown.target).toEqual(airshotView(0).target);
     expect(screen.getByRole("button", { name: "대기 화면 끝내기" })).toBeTruthy();
+  });
+
+  it("keeps the remote command available when the campus drone owns the idle timer", async () => {
+    setup(null);
+    await advance(IDLE_TIMEOUT_MS * 2);
+    expect(mode()).toBe("live");
+    await act(async () => { remoteCommands.run({ kind: "screen.idle", args: {} }); });
+    expect(mode()).toBe("idle");
   });
 
   it("restarts the five-minute wait on every input", async () => {

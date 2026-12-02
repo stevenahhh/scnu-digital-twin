@@ -131,7 +131,7 @@ export function useIdleAirshot({ controlsRef, canvasStateRef, camera, onEnter, t
 
   // 대기 타이머: 대기 화면이 아닐 때 입력이 멈춘 시간을 잰다. 장면이 아직 없어 못 들어가면 다시 잰다.
   useEffect(() => {
-    if (active) return undefined;
+    if (active || timeoutMs === null) return undefined;
     const timer = createIdleTimer({ timeoutMs, onIdle: () => { if (!enter()) timer.poke(); } });
     const poke = () => timer.poke();
     for (const type of IDLE_ACTIVITY_EVENTS) window.addEventListener(type, poke, { capture: true, passive: true });
