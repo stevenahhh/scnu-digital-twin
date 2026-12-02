@@ -69,6 +69,7 @@ vi.mock("./lighting/CampusLighting", () => ({ CAMPUS_CANVAS_GL: {}, CampusLighti
 vi.mock("./lighting/ShadowBaker", () => ({ ShadowBaker: () => null }));
 vi.mock("./lighting/WaterReflections", () => ({ WaterReflections: () => null }));
 vi.mock("./weather/SceneWeatherBinding", () => ({ SceneWeatherBinding: () => null }));
+vi.mock("./weather/PrecipitationLayer", () => ({ PrecipitationLayer: () => null }));
 const sceneMock = vi.hoisted(() => ({ suspend: false, fail: false, clearedModels: [] }));
 vi.mock("./CityModel", () => ({
   // suspend가 켜지면 끝나지 않는 Promise를 던져 Suspense fallback이 계속 떠 있게 한다. fail이 켜지면 오류를 던져 3D 실패 안내를 띄운다.

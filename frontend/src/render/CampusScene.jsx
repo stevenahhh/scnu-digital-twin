@@ -12,6 +12,7 @@ import { HorizonSkirt } from "../lighting/HorizonSkirt";
 import { ShadowBaker } from "../lighting/ShadowBaker";
 import { SUN_DISC_HEX } from "../lighting/sceneBackground.mjs";
 import { SceneWeatherBinding } from "../weather/SceneWeatherBinding";
+import { PrecipitationLayer } from "../weather/PrecipitationLayer";
 import { CampusTrafficSimulation } from "../simulation";
 import { campusLoad } from "../loading/campusLoad.mjs";
 import { MedSiteScene } from "../medSite/MedSiteScene";
@@ -75,6 +76,7 @@ export const CampusScene = memo(function CampusScene({
         sceneMinute={sceneMinute}
         shadowMapSizes={shadowMapSizes}
         controlsRef={controlsRef}
+        overcast={weatherScene.overcast ?? 0}
       />
       <HorizonSkirt />
       <SceneWeatherBinding
@@ -82,6 +84,12 @@ export const CampusScene = memo(function CampusScene({
         fogDensityScale={weatherScene.fogDensityScale}
         turbidityDelta={weatherScene.turbidityDelta}
         ambientScale={weatherScene.ambientScale}
+      />
+      <PrecipitationLayer
+        kind={weatherScene.precipitationKind ?? null}
+        intensity={weatherScene.precipitationIntensity ?? 0}
+        quality={quality}
+        controlsRef={controlsRef}
       />
       {sunVisible && (
         <mesh position={sunVector.map((v) => v * 100)}>
