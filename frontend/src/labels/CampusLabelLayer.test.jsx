@@ -34,6 +34,45 @@ function mount(entries, props = {}) {
 }
 
 describe("CampusLabelLayer", () => {
+  it("keeps campus labels attached to their projected roof throughout a flight and hides blocked anchors", () => {
+    const entries = [entry("BLD_A"), entry("BLD_B")];
+    const { update, visibleSlots } = mount(entries, { fixedAnchors: true, selectedId: "BLD_A" });
+    const position = (x, y) => ({ x, y, depth: 100, distance: 100 });
+    const points = new Map([["BLD_A", position(300, 250)], ["BLD_B", position(500, 250)]]);
+    update({ points });
+    points.set("BLD_A", position(-200, 260));
+    points.set("BLD_B", position(620, 300));
+    update({ points, motion: true, now: 400 });
+    expect(visibleSlots().map(slot => slot.dataset.labelSlot)).toEqual(["BLD_B"]);
+    expect(visibleSlots()[0].style.transform).toBe("translate3d(580px, 266px, 0)");
+    expect(visibleSlots()[0].style.transitionProperty).toBe("none");
+    const hud = { left: 550, top: 220, right: 700, bottom: 310 };
+    update({ points, chrome: [hud], motion: true, now: 450 });
+    expect(visibleSlots()).toHaveLength(0);
+    update({ points, chrome: [hud], now: 700 });
+    expect(visibleSlots()).toHaveLength(0);
+    points.set("BLD_A", position(300, 250));
+    update({ points, chrome: [hud], motion: true, now: 800 });
+    expect(visibleSlots().map(slot => slot.dataset.labelSlot)).toEqual(["BLD_A"]);
+    expect(visibleSlots()[0].style.transform).toBe("translate3d(260px, 216px, 0)");
+  });
+
+  it("uses the projection of a fixed campus group centre when visible membership changes", () => {
+    const entries = ["A", "B", "C"].map(id => entry(id, { group: "dormitory" }));
+    const { update, visibleSlots } = mount(entries, { fixedAnchors: true });
+    const points = project(entries);
+    points.set("GROUP_dormitory", { x: 460, y: 250, depth: 100, distance: 100 });
+    update({ points });
+    const slot = visibleSlots()[0];
+    expect(slot.dataset.labelSlot).toBe("GROUP_dormitory");
+    expect(slot.dataset.anchorLeft).toBe("460");
+    points.delete("A");
+    update({ points, motion: true, now: 500 });
+    expect(slot.dataset.anchorLeft).toBe("460");
+    points.delete("GROUP_dormitory");
+    update({ points, motion: true, now: 550 });
+    expect(visibleSlots()).toHaveLength(0);
+  });
   it("is one pointer-transparent overlay and shows at most the band's cap of chips", () => {
     const entries = Array.from({ length: 20 }, (_, i) => entry(`BLD_X${String(i).padStart(2, "0")}`));
     const { container, update, visibleSlots } = mount(entries);

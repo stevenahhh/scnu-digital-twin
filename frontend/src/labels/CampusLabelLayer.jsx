@@ -14,6 +14,9 @@ const ESTIMATED_SUFFIX = ", 명칭 추정";
 
 const PARKED_TRANSFORM = "translate3d(-10000px, -10000px, 0)";
 const SLOT_STYLE = Object.freeze({ position: "absolute", left: 0, top: 0, visibility: "hidden", pointerEvents: "none", transform: PARKED_TRANSFORM });
+// The global reduced-motion duration is nonzero. Without an explicit
+// property exclusion, the browser composites the previous frame's transform.
+const FIXED_SLOT_STYLE = Object.freeze({ ...SLOT_STYLE, transitionProperty: "none" });
 const LEADER_STYLE = Object.freeze({ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none", visibility: "hidden" });
 
 function accessibleNameOf(slot) {
@@ -111,6 +114,7 @@ export function clearOfChrome(point, size, rects, area) {
 
 export function CampusLabelLayer({
   entries,
+  fixedAnchors = false,
   selectedId = null,
   hoveredId: hoveredProp = null,
   headlineById = null,
@@ -253,12 +257,16 @@ export function CampusLabelLayer({
           position: [point.x, point.y, point.depth],
         });
       }
-      const clustered = clusterGroups(base, band);
+      const clustered = clusterGroups(base, band).flatMap(candidate => {
+        if (!fixedAnchors || !candidate.members) return [candidate];
+        const point = frame.points.get(candidate.id);
+        return point ? [{ ...candidate, position: [point.x, point.y, point.depth], distance: point.distance }] : [];
+      });
       const anchorOf = new Map(clustered.map((c) => [c.id, { x: c.position[0], y: c.position[1], depth: c.position[2] }]));
 
       // 카메라가 움직이는 동안: 보이던 칩 묶음과 앵커로부터의 상대 위치를 그대로 두고 앵커만 따라간다(보임/숨김을 바꾸지 않는다).
       // 선택이 바뀌었으면 움직이는 중이어도 한 번 새로 배치한다(새로 고른 칩이 카메라가 멈출 때까지 숨어 있지 않게).
-      if (frame.motion && lastRef.current.layout && lastRef.current.selected === selected) {
+      if (!fixedAnchors && frame.motion && lastRef.current.layout && lastRef.current.selected === selected) {
         // 움직이는 동안 쓴 자리(앵커 따라가기·가장자리 고정)는 멈춘 뒤 배치가 같아도 다시 써야 한다. 지문을 비워 다음 정지 배치가
         // 모든 칩을 다시 쓰고 놓지 않은 칩을 숨기게 한다(전에는 같은 배치면 건너뛰어 움직일 때 자리에 남았다).
         lastRef.current.fingerprint = "";
@@ -308,6 +316,7 @@ export function CampusLabelLayer({
       }
       const result = layoutLabels(candidates, {
         area,
+        fixedAnchors,
         chrome: frame.chrome ?? [],
         occluder: frame.occluder ?? null,
         focusBoxes: frame.focusBoxes ?? [],
@@ -380,7 +389,7 @@ export function CampusLabelLayer({
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     };
-  }, [controllerRef, slots, slotById]);
+  }, [controllerRef, slots, slotById, fixedAnchors]);
 
   // Esc: 캔버스나 라벨에 포커스가 있을 때(또는 아무 데도 없을 때) 선택을 푼다.
   useEffect(() => {
@@ -448,7 +457,7 @@ export function CampusLabelLayer({
             ref={registerNode(slot.id)}
             data-label-slot={slot.id}
             data-kind={kind}
-            style={SLOT_STYLE}
+            style={fixedAnchors ? FIXED_SLOT_STYLE : SLOT_STYLE}
             onPointerEnter={(event) => event.pointerType === "mouse" && kind !== "zone" && setHoveredLocal(slot.id)}
             onPointerLeave={(event) => event.pointerType === "mouse" && setHoveredLocal((current) => (current === slot.id ? null : current))}
             onClickCapture={(event) => {

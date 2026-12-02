@@ -27,7 +27,7 @@ import { scriptedCamera } from "./camera/scriptedCamera.mjs";
 import { CampusEvents } from "./events/CampusEvents";
 import { frameDampingFactor, isCameraStepEvent } from "./camera/cameraCommands.mjs";
 import { CampusLabelLayer } from "./labels/CampusLabelLayer.jsx";
-import { resolveLabelBand } from "./labels/labelBands.mjs";
+import { clusterGroups, resolveLabelBand } from "./labels/labelBands.mjs";
 import { SETTLE_MS, createMotionSettle } from "./labels/motionSettle.mjs";
 import { ZONES, buildLabelRegistry } from "./labels/labelRegistry.mjs";
 import { campusModelCenter } from "./simulation/utils/campusTrafficCoordinates.mjs";
@@ -451,6 +451,7 @@ export function CityModel({
   // 한 번 더 돌도록 2로 둔다. 캔버스·패널 사각형이 바뀌었는지는 매 프레임 비교한다.
   const labelPassFramesRef = useRef(2);
   const labelFrameKeyRef = useRef("");
+  const labelProjection = useMemo(() => ({ current: new THREE.Matrix4(), previous: new THREE.Matrix4() }), []);
   const labelHeightfieldRef = useRef(null);
   const labelForwardRef = useRef(new THREE.Vector3());
   // 라벨 층(캔버스 옆 DOM, 별도 React 루트)과 그 조작 손잡이.
@@ -845,6 +846,14 @@ export function CityModel({
           : entry.position,
       }));
   }, [labelRegistry, center]);
+  const projectionAnchors = useMemo(() => {
+    // Average group members in the model frame once. Averaging their visible
+    // screen projections would move a group's landmark as the camera passes it.
+    const groups = clusterGroups(labelEntries, { clusterGroups: true })
+      .filter(entry => entry.members)
+      .map(entry => ({ elementId: entry.id, position: entry.position }));
+    return [...labelEntries, ...groups];
+  }, [labelEntries]);
   // 패널 제목·라벨 강조가 같은 건물을 가리키도록 selectedId(요소 id, GLB 노드 이름, 대리 노드 이름 중 하나)를 앵커 id로 바꾼다.
   const selectedAnchorId = useMemo(() => {
     if (selectedElementId && anchorById.has(selectedElementId)) return selectedElementId;
@@ -1210,8 +1219,11 @@ export function CityModel({
     }
     const rectKey = (rect) => `${rect.left},${rect.top},${rect.right},${rect.bottom}`;
     const frameKey = `${rectKey(area)}|${occluder ? rectKey(occluder) : ""}|${chrome.map(rectKey).join(";")}`;
-    if (frameKey !== labelFrameKeyRef.current) {
+    camera.updateWorldMatrix(true, false);
+    labelProjection.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (frameKey !== labelFrameKeyRef.current || !labelProjection.current.equals(labelProjection.previous)) {
       labelFrameKeyRef.current = frameKey;
+      labelProjection.previous.copy(labelProjection.current);
       labelPassFramesRef.current = 2;
     }
     if (labelPassFramesRef.current <= 0) return;
@@ -1245,7 +1257,7 @@ export function CityModel({
     // 바라보는 곳(OrbitControls 목표점)에서 앵커까지의 수평 거리로 잰다. 다른 단계는 카메라에서 앵커까지의 거리다.
     const streetOrigin = band.band === "street" && target ? target : null;
     const points = new Map();
-    for (const entry of labelEntries) {
+    for (const entry of projectionAnchors) {
       const [ax, ay, az] = entry.position;
       const wx = ax - center.x;
       const wz = az - center.z;
@@ -1254,18 +1266,11 @@ export function CityModel({
       const dz = wz - camera.position.z;
       // 카메라 뒤 앵커는 투영하면 화면 안으로 뒤집혀 들어온다. 앞쪽에 있는 앵커만 쓴다.
       if (dx * forward.x + dy * forward.y + dz * forward.z <= camera.near) continue;
-      // 지형 가림은 멈춘 화면에서만 다시 본다(움직이는 동안은 보이던 칩을 바꾸지 않는다).
-      if (!motion && isAnchorOccludedByTerrain(heightfield, eye, entry.position)) continue;
       const screen = toScreen(wx, ay, wz);
-      // 멈춘 화면에서는 화면 밖·열린 패널 밑으로 투영되는 앵커를 후보에서 뺀다. 그런 칩도 순위에 들면 보이지 않으면서 단계별
-      // 개수 상한을 차지해, 화면 안 건물의 칩이 상한에 밀려 숨는다. 선택된 건물은 늘 남는다(배치가 화면 안으로 끌어들인다).
-      // 움직이는 동안에는 보이던 칩이 화면 밖으로 미끄러져 나가게 둔다.
-      if (!motion && entry.elementId !== selectedAnchorIdRef.current) {
-        const outside = screen.x < area.left || screen.x > area.right || screen.y < area.top || screen.y > area.bottom;
-        const underPanel =
-          occluder && screen.x >= occluder.left && screen.x <= occluder.right && screen.y >= occluder.top && screen.y <= occluder.bottom;
-        if (outside || underPanel) continue;
-      }
+      const outside = screen.x < area.left || screen.x > area.right || screen.y < area.top || screen.y > area.bottom;
+      const underPanel = occluder && screen.x >= occluder.left && screen.x <= occluder.right &&
+        screen.y >= occluder.top && screen.y <= occluder.bottom;
+      if (outside || underPanel || isAnchorOccludedByTerrain(heightfield, eye, entry.position)) continue;
       const depth = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const distance = streetOrigin ? Math.hypot(wx - streetOrigin.x, wz - streetOrigin.z) : depth;
       points.set(entry.elementId, { x: screen.x, y: screen.y, depth, distance });
@@ -1487,6 +1492,7 @@ export function CityModel({
     labelRootRef.current?.render(
       <CampusLabelLayer
         entries={labelEntries}
+        fixedAnchors
         selectedId={selectedAnchorId}
         headlineById={headlineById}
         controllerRef={labelControllerRef}
