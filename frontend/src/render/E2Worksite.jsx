@@ -34,7 +34,7 @@ function WorksiteLayer({ obscured, controlsRef }) {
       child.layers.set(POINTER_EXCLUDED_LAYER);
       child.castShadow = child.receiveShadow = true;
     });
-    const workers = [nodes.E2_Builder, nodes.C1_PlazaWorker, nodes.C1_TreeCutter, nodes.C1_TreePlanter];
+    const workers = [nodes.E2_Builder, nodes.C1_PlazaWorker, nodes.C1_TreeCutter, nodes.C1_TreePlanter].filter(Boolean);
     const state = Object.assign(attachLayerPlayback(gl, invalidate), {
       mixer, workers, positions: workers.map(() => new Vector3()), orbit: null, originalMin: 0,
     });
