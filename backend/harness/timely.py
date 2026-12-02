@@ -76,6 +76,8 @@ class TimelyClient:
         body: dict[str, Any] = {
             "model": self.model, "session_id": session_id, "instructions": instructions,
             "tools": tools, "messages": messages, "stream": True,
+            # Without NORMAL the conversation is kept but not shown in the TimelyGPT chat list of the key owner.
+            "chat_type": "NORMAL",
         }
         if checkpoint_id:
             body["checkpoint_id"] = checkpoint_id
