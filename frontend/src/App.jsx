@@ -3,6 +3,8 @@ import { LoginScreen } from "./auth/LoginScreen.jsx";
 import { useSession } from "./auth/useSession.mjs";
 import { CampusLoadingVeil } from "./loading/CampusLoadingVeil.jsx";
 import { campusLoad } from "./loading/campusLoad.mjs";
+import { GuestbookVisitorForm } from "./guestbook/GuestbookVisitorForm.jsx";
+import { operatorEnabled } from "./operator/operatorClient.mjs";
 
 // 역할마다 화면이 다르다. 따로 나눠 불러와 학생 화면은 관리자 대시보드(에너지·시뮬레이션 탭)를 내려받지 않는다.
 const SCREENS = Object.freeze({
@@ -43,6 +45,8 @@ function Product() {
   return (
     <>
       {Screen && <Suspense fallback={null}><Screen /></Suspense>}
+      {/* 조작 대시보드가 연 방명록 작성 창은 공인 화면(조작 키가 없는 빌드)에만 띄운다. */}
+      {Screen && !operatorEnabled && <GuestbookVisitorForm />}
       {!(ready && revealed) && <CampusLoadingVeil finish={ready} onDone={() => setRevealed(true)} />}
       {(loginMounted || !session) && <LoginScreen leaving={Boolean(session)} />}
     </>

@@ -6,6 +6,10 @@ admin account is not enough: the public build hands out guest admin tokens.
 
 - ``/guestbook``: visitors in SQLite. ``student_id`` is UNIQUE in the table, after NFKC and
   dropping spaces and hyphens, so one student is one row however the id was typed.
+- ``/guestbook/form``: the operator opens the write form on the public screens (one at a time,
+  ``FORM_TTL_S`` long). Each screen shows it; a visitor there submits to the public
+  ``/guestbook/visitors`` with the form's ``request_id``, which is the only write path and is used
+  up by the first accepted visitor. The operator key never leaves the operator's Mac.
 - ``/live/events``: Server-Sent Events to every open dashboard (public). A new visitor is
   broadcast as ``guestbook.enter`` without the student id; a removal broadcasts nothing.
 - ``/live/ping`` -> ``ping`` event -> each dashboard answers ``POST /live/ack``;
@@ -44,6 +48,7 @@ HEARTBEAT_S = 15.0
 KEPT_PINGS = 8
 _CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _STUDENT_ID = re.compile(r"^\d{8,10}$")
+FORM_TTL_S = 300
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS guestbook (
@@ -110,8 +115,12 @@ def require_operator(x_operator_key: str | None = Header(default=None)) -> None:
         raise HTTPException(401, {"code": "operator_key_invalid", "message_ko": "조작 키가 맞지 않습니다"})
 
 
+class VisitorSubmission(VisitorIn):
+    request_id: str = Field(max_length=64)
+
+
 class Broker:
-    """Open event streams by client id, and the recent pings with the acks they got."""
+    """Open event streams by client id, the recent pings with the acks they got, and the open write form."""
 
     def __init__(self) -> None:
         self.reset()
@@ -119,6 +128,7 @@ class Broker:
     def reset(self) -> None:
         self._viewers: dict[str, dict] = {}
         self._pings: OrderedDict[str, dict] = OrderedDict()
+        self._form: dict | None = None
 
     def subscribe(self, client_id: str) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue()
@@ -156,12 +166,42 @@ class Broker:
             ping["acks"].append({"client_id": client_id, "rtt_ms": round((time.monotonic() - ping["sent"]) * 1000, 1)})
         return True
 
+    def current_form(self) -> dict | None:
+        if self._form is not None and time.monotonic() >= self._form["deadline"]:
+            self._form = None
+        return self._form
+
+    def form_ttl(self) -> int:
+        form = self.current_form()
+        return 0 if form is None else max(0, int(form["deadline"] - time.monotonic()))
+
+    def open_form(self) -> dict:
+        self.close_form("replaced")
+        self._form = {"request_id": secrets.token_urlsafe(12), "deadline": time.monotonic() + FORM_TTL_S,
+                      "opened_at": datetime.now(KST).isoformat()}
+        viewers = self.publish("guestbook.form.open", {"request_id": self._form["request_id"], "ttl_s": FORM_TTL_S})
+        return {"request_id": self._form["request_id"], "ttl_s": FORM_TTL_S, "viewers": viewers}
+
+    def close_form(self, reason: str) -> bool:
+        form = self.current_form()
+        if form is None:
+            return False
+        self._form = None
+        self.publish("guestbook.form.close", {"request_id": form["request_id"], "reason": reason})
+        return True
+
+    def form_matches(self, request_id: str) -> bool:
+        form = self.current_form()
+        return form is not None and hmac.compare_digest(form["request_id"].encode(), request_id.encode())
+
     def status(self) -> dict:
         last = next(reversed(self._pings.values()), None)
         return {
             "viewers": len(self._viewers),
             "connected": [{"client_id": cid, "connected_at": v["connected_at"]} for cid, v in self._viewers.items()],
             "last_ping": None if last is None else {key: last[key] for key in ("ping_id", "sent_at", "acks")},
+            "form": None if self.current_form() is None else {
+                "request_id": self._form["request_id"], "opened_at": self._form["opened_at"], "ttl_s": self.form_ttl()},
         }
 
 
@@ -176,6 +216,10 @@ async def event_stream(client_id: str) -> AsyncIterator[str]:
     queue = BROKER.subscribe(client_id)
     try:
         yield _frame("hello", {"client_id": client_id, "viewers": BROKER.viewer_count()})
+        # a screen opened while the form is up shows it too, for the time that is left
+        form = BROKER.current_form()
+        if form is not None:
+            yield _frame("guestbook.form.open", {"request_id": form["request_id"], "ttl_s": BROKER.form_ttl()})
         while True:
             try:
                 event = await asyncio.wait_for(queue.get(), HEARTBEAT_S)
@@ -222,17 +266,35 @@ async def list_visitors() -> dict:
     return {"entries": [_entry(row) for row in rows]}
 
 
-@router.post("/guestbook", status_code=201, dependencies=[Depends(require_operator)])
-async def add_visitor(body: VisitorIn) -> dict:
+@router.post("/guestbook/form", status_code=201, dependencies=[Depends(require_operator)])
+async def open_form() -> dict:
+    return BROKER.open_form()
+
+
+@router.delete("/guestbook/form", status_code=204, dependencies=[Depends(require_operator)])
+async def cancel_form() -> Response:
+    if not BROKER.close_form("cancelled"):
+        raise HTTPException(404, {"code": "form_closed", "message_ko": "열려 있는 작성 창이 없습니다"})
+    return Response(status_code=204)
+
+
+@router.post("/guestbook/visitors", status_code=201)
+async def submit_visitor(body: VisitorSubmission) -> dict:
+    # Public: the open form's request_id is the permission. It is checked again under the DB lock so two
+    # screens submitting at once cannot both use it.
     created_at = datetime.now(KST).isoformat(timespec="seconds")
-    try:
-        with _DB_LOCK, _connect() as connection:
-            cursor = connection.execute(
-                "INSERT INTO guestbook (student_id, grade, name, gender, created_at) VALUES (?, ?, ?, ?, ?)",
-                (body.student_id, body.grade, body.name, body.gender, created_at))
-            row = connection.execute("SELECT * FROM guestbook WHERE id = ?", (cursor.lastrowid,)).fetchone()
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, {"code": "duplicate_student", "message_ko": "이미 방명록에 있는 학번입니다"}) from None
+    with _DB_LOCK:
+        if not BROKER.form_matches(body.request_id):
+            raise HTTPException(410, {"code": "form_closed", "message_ko": "작성 창이 닫혔습니다. 운영자에게 다시 열어 달라고 해 주세요"})
+        try:
+            with _connect() as connection:
+                cursor = connection.execute(
+                    "INSERT INTO guestbook (student_id, grade, name, gender, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (body.student_id, body.grade, body.name, body.gender, created_at))
+                row = connection.execute("SELECT * FROM guestbook WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, {"code": "duplicate_student", "message_ko": "이미 방명록에 있는 학번입니다"}) from None
+        BROKER.close_form("submitted")
     entry = _entry(row)
     BROKER.publish("guestbook.enter", {"event_id": secrets.token_urlsafe(9), "entry_id": entry["id"],
                                        "name": entry["name"], "gender": entry["gender"], "seed": secrets.randbits(31)})

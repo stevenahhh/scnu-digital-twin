@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { WEATHER_API_URL } from "../simulation/utils/apiConfig.js";
+import { visitorFormStore } from "../guestbook/visitorFormStore.mjs";
 
 // 공인 화면이 조작 대시보드의 명령을 받는 통로(서버: weather/api/guestbook.py의 /live/events, SSE).
 // ping에는 /live/ack로 답해 조작 쪽이 연결을 확인하게 하고, guestbook.enter는 event_id마다 한 번만 넘긴다.
+// guestbook.form.open/close(조작 대시보드가 연 방명록 작성 창)는 onForm으로 넘긴다. 기본은 이 화면의 작성 창 저장소다.
 // EventSource는 끊기면 스스로 다시 붙는다. 다시 붙어도 놓친 이벤트를 되돌려 받지 않으므로 같은 입장이 두 번 재생되지 않는다.
 export function createClientId(random = globalThis.crypto) {
   const bytes = random.getRandomValues(new Uint8Array(12));
@@ -11,7 +13,7 @@ export function createClientId(random = globalThis.crypto) {
 
 export function createLiveConnection({
   apiBase = WEATHER_API_URL, clientId = createClientId(), EventSourceImpl = globalThis.EventSource,
-  fetchImpl = (...args) => globalThis.fetch(...args), onEnter = () => {}, onState = () => {},
+  fetchImpl = (...args) => globalThis.fetch(...args), onEnter = () => {}, onForm = (event) => visitorFormStore.apply(event), onState = () => {},
 } = {}) {
   if (typeof EventSourceImpl !== "function") return { close() {} };
   const played = new Set();
@@ -40,6 +42,14 @@ export function createLiveConnection({
     if (!data?.event_id || played.has(data.event_id)) return;
     played.add(data.event_id);
     onEnter(data);
+  });
+  source.addEventListener("guestbook.form.open", (event) => {
+    const data = parse(event);
+    if (data?.request_id) onForm({ type: "open", request_id: data.request_id, ttl_s: Number(data.ttl_s) || 0 });
+  });
+  source.addEventListener("guestbook.form.close", (event) => {
+    const data = parse(event);
+    if (data?.request_id) onForm({ type: "close", request_id: data.request_id, reason: data.reason });
   });
   return {
     close() {

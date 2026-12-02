@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpenText, ListChecks, LoaderCircle, RadioTower, Wifi, WifiOff } from "lucide-react";
+import { BookOpenText, BookX, ListChecks, LoaderCircle, RadioTower, Wifi, WifiOff } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/Button.jsx";
 import { Popover } from "../ui/Popover.jsx";
 import { cx } from "../ui/cx.mjs";
-import { GuestbookManageDialog, GuestbookWriteDialog } from "../guestbook/GuestbookDialogs.jsx";
+import { GuestbookManageDialog } from "../guestbook/GuestbookDialogs.jsx";
 import { createOperatorClient, OPERATOR_API_URL } from "./operatorClient.mjs";
 
 const STATUS_POLL_MS = 5000;
@@ -12,14 +12,14 @@ const ACK_WAIT_MS = 1500;
 
 // 조작할 공인 서버와의 연결 상태. 5초마다 /live/status를 읽는다. check()는 ping을 보내고 응답(ack)을 모은다.
 function useOperatorLink(client) {
-  const [link, setLink] = useState({ state: "checking", viewers: null, error: null, check: null });
+  const [link, setLink] = useState({ state: "checking", viewers: null, form: null, error: null, check: null });
   const refresh = useCallback(async () => {
     try {
       const status = await client.status();
-      setLink((previous) => ({ ...previous, state: "ok", viewers: status.viewers, error: null }));
+      setLink((previous) => ({ ...previous, state: "ok", viewers: status.viewers, form: status.form ?? null, error: null }));
       return status;
     } catch (error) {
-      setLink((previous) => ({ ...previous, state: "error", viewers: null, error: error.message }));
+      setLink((previous) => ({ ...previous, state: "error", viewers: null, form: null, error: error.message }));
       return null;
     }
   }, [client]);
@@ -63,12 +63,38 @@ function checkSummary(check) {
   return `화면 ${check.sent}개 중 ${check.acked}개 응답${check.average === null ? "" : ` · 평균 ${check.average} ms`}`;
 }
 
+function formSummary(form) {
+  if (!form) return null;
+  const minutes = Math.floor(form.ttl_s / 60);
+  return `공인 화면에 작성 창 열림 · ${minutes}:${String(form.ttl_s % 60).padStart(2, "0")} 남음`;
+}
+
 // Mac 전용 조작 대시보드(operatorEnabled인 빌드에만 그린다). 공인 서버의 모든 화면을 조작 키로 움직인다.
 export function OperatorConsole() {
   const [client] = useState(() => createOperatorClient());
   const link = useOperatorLink(client);
   const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState(null);
   const ok = link.state === "ok";
+  // 방명록 작성은 이 Mac이 아니라 공인 화면에서 한다. 여기서는 공인 화면들에 작성 창을 열고 닫기만 한다.
+  const openForm = async () => {
+    try {
+      const opened = await client.openForm();
+      setNotice(opened.viewers === 0 ? "작성 창을 열었지만 지금 열린 공인 화면이 없습니다" : `공인 화면 ${opened.viewers}개에 작성 창을 열었습니다`);
+    } catch (error) {
+      setNotice(`작성 창을 열지 못했습니다: ${error.message}`);
+    }
+    void link.refresh();
+  };
+  const cancelForm = async () => {
+    try {
+      await client.cancelForm();
+      setNotice("작성 창을 닫았습니다");
+    } catch (error) {
+      setNotice(error.message);
+    }
+    void link.refresh();
+  };
   const check = checkSummary(link.check);
   // HUD는 지도 클릭을 통과시키므로(pointer-events-none) 더보기 메뉴처럼 이 영역만 다시 클릭을 받는다.
   return (
@@ -97,12 +123,20 @@ export function OperatorConsole() {
           </span>
           <span className="truncate text-caption font-normal text-ink-muted">{OPERATOR_API_URL}</span>
           {check && <span data-qa="operator-check" className="text-caption font-normal text-ink-muted">{check}</span>}
+          {link.form && <span data-qa="operator-form" className="text-caption font-normal text-ink">{formSummary(link.form)}</span>}
+          {notice && <span data-qa="operator-notice" role="status" className="text-caption font-normal text-ink-muted">{notice}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem data-qa="operator-guestbook-write" disabled={!ok} onSelect={() => setDialog("write")}>
+        <DropdownMenuItem data-qa="operator-guestbook-write" disabled={!ok} onSelect={(event) => { event.preventDefault(); void openForm(); }}>
           <BookOpenText aria-hidden="true" className="text-ink-muted" />
-          <span className="flex-1">방명록 작성</span>
+          <span className="flex-1">{link.form ? "작성 창 다시 열기" : "방명록 작성"}</span>
         </DropdownMenuItem>
+        {link.form && (
+          <DropdownMenuItem data-qa="operator-guestbook-cancel" onSelect={(event) => { event.preventDefault(); void cancelForm(); }}>
+            <BookX aria-hidden="true" className="text-ink-muted" />
+            <span className="flex-1">작성 창 닫기</span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem data-qa="operator-guestbook-manage" disabled={!ok} onSelect={() => setDialog("manage")}>
           <ListChecks aria-hidden="true" className="text-ink-muted" />
           <span className="flex-1">방명록 관리</span>
@@ -112,8 +146,7 @@ export function OperatorConsole() {
           <span className="flex-1">연결 확인</span>
         </DropdownMenuItem>
       </Popover>
-      <GuestbookWriteDialog open={dialog === "write"} client={client} onClose={() => setDialog(null)} />
-      <GuestbookManageDialog open={dialog === "manage"} client={client} onClose={() => setDialog(null)} onWrite={() => setDialog("write")} />
+      <GuestbookManageDialog open={dialog === "manage"} client={client} onClose={() => setDialog(null)} onWrite={() => { setDialog(null); void openForm(); }} />
     </div>
   );
 }

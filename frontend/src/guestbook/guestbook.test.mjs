@@ -6,6 +6,8 @@ import { ENTRANCE_MS, entrancePath, entranceFrame, liftedView } from "./entrance
 import { normalizeStudentId, validateVisitor } from "./visitorForm.mjs";
 import { VISITOR_CHARACTERS, pickVisitorCharacter } from "./visitorCharacters.mjs";
 import { entranceQueue } from "./entranceQueue.mjs";
+import { createVisitorClient } from "./visitorClient.mjs";
+import { createVisitorFormStore } from "./visitorFormStore.mjs";
 
 const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -16,20 +18,22 @@ test("the operator client signs every request with the operator key", async () =
     fetchImpl: async (url, init) => { calls.push({ url, ...init }); return url.endsWith("/guestbook") && init.method === "GET" ? json(200, { entries: [] }) : json(200, { ok: true }); },
   });
   await client.list();
-  await client.add({ student_id: "20239901", grade: 3, name: "김순천", gender: "female" });
+  await client.openForm();
+  await client.cancelForm();
   await client.ping();
   await client.status();
   assert.deepEqual(calls.map((c) => [c.method, c.url]), [
-    ["GET", "http://server.test/guestbook"], ["POST", "http://server.test/guestbook"],
+    ["GET", "http://server.test/guestbook"], ["POST", "http://server.test/guestbook/form"], ["DELETE", "http://server.test/guestbook/form"],
     ["POST", "http://server.test/live/ping"], ["GET", "http://server.test/live/status"],
   ]);
   assert.ok(calls.every((c) => c.headers["X-Operator-Key"] === "k-123"));
-  assert.deepEqual(JSON.parse(calls[1].body), { student_id: "20239901", grade: 3, name: "김순천", gender: "female" });
+  // the operator only opens the form; it has no way to write a visitor itself
+  assert.equal(client.add, undefined);
 });
 
 test("server refusals keep their code and Korean message; an unreachable server says so", async () => {
-  const refused = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async () => json(409, { detail: { code: "duplicate_student", message_ko: "이미 방명록에 있는 학번입니다" } }) });
-  await assert.rejects(refused.add({}), (error) => error instanceof OperatorError && error.code === "duplicate_student" && error.message === "이미 방명록에 있는 학번입니다");
+  const refused = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async () => json(404, { detail: { code: "form_closed", message_ko: "열려 있는 작성 창이 없습니다" } }) });
+  await assert.rejects(refused.cancelForm(), (error) => error instanceof OperatorError && error.code === "form_closed" && error.message === "열려 있는 작성 창이 없습니다");
   const down = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
   await assert.rejects(down.status(), (error) => error.code === "unreachable" && /서버에 연결할 수 없습니다/.test(error.message));
   const removed = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async (url, init) => { assert.equal(init.method, "DELETE"); assert.equal(url, "http://s/guestbook/7"); return new Response(null, { status: 204 }); } });
@@ -69,6 +73,49 @@ test("the live connection acknowledges pings and plays each entrance once", asyn
   assert.equal(source.closed, true);
 });
 
+test("a public screen submits the visitor with the form's request id and no operator key", async () => {
+  const calls = [];
+  const visitor = { student_id: "20239901", grade: 3, name: "김순천", gender: "female" };
+  const client = createVisitorClient({ apiBase: "http://server.test", fetchImpl: async (url, init) => { calls.push({ url, ...init }); return json(201, { id: 1 }); } });
+  await client.submit("req-1", visitor);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, "http://server.test/guestbook/visitors");
+  assert.equal(calls[0].headers["X-Operator-Key"], undefined);
+  assert.deepEqual(JSON.parse(calls[0].body), { ...visitor, request_id: "req-1" });
+  for (const [status, code] of [[409, "duplicate_student"], [410, "form_closed"]]) {
+    const refused = createVisitorClient({ apiBase: "http://s", fetchImpl: async () => json(status, { detail: { code, message_ko: "거절" } }) });
+    await assert.rejects(refused.submit("req-1", visitor), (error) => error.code === code && error.message === "거절");
+  }
+});
+
+test("the live connection hands the form open and close events over", () => {
+  const forms = [];
+  createLiveConnection({ apiBase: "http://s", clientId: "v", EventSourceImpl: FakeEventSource, fetchImpl: async () => new Response(null), onForm: (event) => forms.push(event) });
+  const source = FakeEventSource.last;
+  source.emit("guestbook.form.open", { request_id: "r1", ttl_s: 300 });
+  source.emit("guestbook.form.close", { request_id: "r1", reason: "submitted" });
+  assert.deepEqual(forms, [{ type: "open", request_id: "r1", ttl_s: 300 }, { type: "close", request_id: "r1", reason: "submitted" }]);
+});
+
+test("the form store shows the latest request until it closes or its time runs out", () => {
+  let now = 1000;
+  const store = createVisitorFormStore(() => now);
+  store.apply({ type: "open", request_id: "r1", ttl_s: 300 });
+  assert.deepEqual(store.current(), { request_id: "r1", deadline: 1000 + 300000 });
+  // a close for another request leaves this one open
+  store.apply({ type: "close", request_id: "r0", reason: "replaced" });
+  assert.equal(store.current().request_id, "r1");
+  store.apply({ type: "open", request_id: "r2", ttl_s: 10 });
+  assert.equal(store.current().request_id, "r2");
+  store.apply({ type: "close", request_id: "r2", reason: "submitted" });
+  assert.equal(store.current(), null);
+  store.apply({ type: "open", request_id: "r3", ttl_s: 0 });
+  assert.equal(store.current(), null);
+  store.apply({ type: "open", request_id: "r4", ttl_s: 5 });
+  store.dismiss("r4");
+  assert.equal(store.current(), null);
+});
+
 test("the entrance walks along the walkway to the door in five seconds and then disappears", () => {
   const path = entrancePath({ x: 16.83, z: 19.62 }, { x: 16.83, z: 0 }, 11);
   assert.ok(Math.abs(Math.hypot(path.start.x - path.door.x, path.start.z - path.door.z) - 11) < 1e-9);
@@ -105,7 +152,7 @@ test("an operator request that never answers ends as a timeout instead of hangin
   const hung = createOperatorClient({ apiBase: "http://s", operatorKey: "k", timeoutMs: 5, fetchImpl: (url, init) => new Promise((resolve, reject) => {
     init.signal.addEventListener("abort", () => reject(init.signal.reason));
   }) });
-  await assert.rejects(hung.add({}), (error) => error instanceof OperatorError && error.code === "timeout");
+  await assert.rejects(hung.openForm(), (error) => error instanceof OperatorError && error.code === "timeout");
 });
 
 test("finishing an entrance twice never skips the next visitor, and hidden tabs queue nothing", () => {

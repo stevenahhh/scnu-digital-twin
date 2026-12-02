@@ -17,17 +17,19 @@ export class OperatorError extends Error {
 // 응답이 없는 요청은 이 시간 뒤 실패로 끝낸다(작성 Modal이 무기한 잠기지 않게).
 export const REQUEST_TIMEOUT_MS = 8000;
 
-export function createOperatorClient({ apiBase = OPERATOR_API_URL, operatorKey = OPERATOR_KEY, fetchImpl = (...args) => globalThis.fetch(...args), timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-  async function request(path, { method = "GET", body } = {}) {
-    const headers = { Accept: "application/json", "X-Operator-Key": operatorKey };
+// 방명록 서버에 JSON을 주고받는 요청 하나. 서버의 거절은 code와 한국어 문구를 담은 OperatorError로 바꾼다.
+// 조작 대시보드(조작 키 헤더)와 공인 화면의 방명록 제출(헤더 없음)이 함께 쓴다.
+export function createJsonRequest({ apiBase, headers: extraHeaders = {}, fetchImpl = (...args) => globalThis.fetch(...args), timeoutMs = REQUEST_TIMEOUT_MS }) {
+  return async function request(path, { method = "GET", body } = {}) {
+    const headers = { Accept: "application/json", ...extraHeaders };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     let response;
     try {
       response = await fetchImpl(`${apiBase}${path}`, { method, headers, signal: AbortSignal.timeout(timeoutMs), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch (error) {
-      if (error?.name === "TimeoutError") throw new OperatorError("timeout", "조작할 서버가 응답하지 않습니다");
+      if (error?.name === "TimeoutError") throw new OperatorError("timeout", "서버가 응답하지 않습니다");
       if (!(error instanceof TypeError)) throw error;
-      throw new OperatorError("unreachable", "조작할 서버에 연결할 수 없습니다");
+      throw new OperatorError("unreachable", "서버에 연결할 수 없습니다");
     }
     if (response.status === 204) return undefined;
     const payload = await response.json().catch(() => null);
@@ -40,10 +42,16 @@ export function createOperatorClient({ apiBase = OPERATOR_API_URL, operatorKey =
       );
     }
     return payload;
-  }
+  };
+}
+
+// 조작 대시보드는 방명록을 직접 쓰지 않는다. 공인 화면에 작성 창을 열고(openForm) 닫으며(cancelForm), 목록을 보고 지운다.
+export function createOperatorClient({ apiBase = OPERATOR_API_URL, operatorKey = OPERATOR_KEY, fetchImpl, timeoutMs } = {}) {
+  const request = createJsonRequest({ apiBase, headers: { "X-Operator-Key": operatorKey }, fetchImpl, timeoutMs });
   return {
     list: () => request("/guestbook"),
-    add: (visitor) => request("/guestbook", { method: "POST", body: visitor }),
+    openForm: () => request("/guestbook/form", { method: "POST" }),
+    cancelForm: () => request("/guestbook/form", { method: "DELETE" }),
     remove: (id) => request(`/guestbook/${encodeURIComponent(id)}`, { method: "DELETE" }),
     ping: () => request("/live/ping", { method: "POST" }),
     status: () => request("/live/status"),

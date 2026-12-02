@@ -208,9 +208,13 @@ Auth (`common/campus_auth.py`, read by the weather and simulation processes):
 Guestbook and operator channel (`weather/api/guestbook.py`, weather process):
 
 - `SCNU_OPERATOR_KEY`: operator key the console sends as `X-Operator-Key`.
-  Unset turns `/guestbook`, `/live/ping` and `/live/status` off (503). An admin
-  account token is not accepted there, because the public build hands out guest
-  admin tokens. `/live/events` (SSE) and `/live/ack` are public.
+  Unset turns `/guestbook`, `/guestbook/form`, `/live/ping` and `/live/status`
+  off (503). An admin account token is not accepted there, because the public
+  build hands out guest admin tokens. `/live/events` (SSE) and `/live/ack` are public.
+- The console never writes a visitor. `방명록 작성` opens the write form on every
+  public screen (`POST /guestbook/form`, one at a time, 5 minutes); a visitor
+  there submits to the public `POST /guestbook/visitors` with the form's
+  `request_id`, which the first accepted visitor uses up.
 - `GUESTBOOK_DB` (default `weather/data/guestbook.sqlite3`, git-ignored).
 - The console appears only in a dev server started with
   `frontend/.env.development.local` (git-ignored) holding `VITE_OPERATOR_KEY`
