@@ -21,6 +21,7 @@ import { EDGE_STONE_M, PRECEDENCE, PX, labelRaster } from "../network/surfaces.m
 import { GRASS_TILE, groundTile, naturalGroundMaterial, planarTileUv, tileMaterial } from "./surfaces.mjs";
 import { d4NaturalTile, splitD4GroundPolygon } from "../lib/landcover.mjs";
 import { splitByLine } from "../lib/partition.mjs";
+import { campusGroundCover } from "../lib/campusGroundCover.mjs";
 
 const WIDTH = EXTENT.maxX - EXTENT.minX;
 const DEPTH = EXTENT.maxZ - EXTENT.minZ;
@@ -141,7 +142,7 @@ export async function buildGround({ glb, inputs, parcelsDoc = loadParcels() }) {
   } else {
     console.warn(`ground AO: ${path.basename(AO_GROUND)} missing; see scripts/campus-model/bake/README.md`);
   }
-  const natural = await naturalGroundMaterial(glb, landcoverAt, aoTexture);
+  const natural = await naturalGroundMaterial(glb, campusGroundCover(landcoverAt, inputs.footprints ?? []), aoTexture);
   const groundMaterial = natural.material;
   const d4Materials = new Map();
   for (const [cls, name] of [["d4-grass", "Ground_Grass_D4"], ["d4-soil", "Ground_Soil_D4"]]) {

@@ -2,6 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import landcoverUrl from "../../scripts/campus-model/data/landcover.png?url";
+import { onD4Pavement } from "./D4Walkway";
 import { GRASS_CLASS, LANDCOVER_ORIGIN, TUFT_STRIDE, buildGrassField, chunksInRange, landcoverSampler, scatterChunk } from "./grassScatter.mjs";
 
 // 잔디밭 덤불(추정 연출). 잔디 지면 위에 낮은 풀 덤불을 인스턴스로 심는다. 심는 곳은 두 가지다.
@@ -96,7 +97,7 @@ function grassSources(scene, landcoverAt) {
       positions: position.array,
       index: mesh.geometry.index?.array ?? null,
       matrix: new THREE.Matrix4().multiplyMatrices(toScene, mesh.matrixWorld).elements,
-      accept,
+      accept: (x,z) => !onD4Pavement(x,z) && (!accept || accept(x,z)),
     });
     colors.push(new THREE.Color(color));
   };
