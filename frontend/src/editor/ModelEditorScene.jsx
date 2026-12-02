@@ -107,6 +107,7 @@ export function ModelEditorScene({ scene, controlsRef }) {
 
   useEffect(() => {
     editorRuntime.set({
+      follow: (id, object) => editor.follow(id, object),
       library: () => editor.library(),
       missingPrototypes: () => editor.missingPrototypes(),
       addAtView(prototype) {
