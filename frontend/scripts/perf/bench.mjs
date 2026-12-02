@@ -7,6 +7,7 @@
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { CHROME } from "./lib/chromePath.mjs";
 
 const NOISE_FLOOR_MS = 1.5; // M5 Pro run-to-run spread of gpuMs.median (BUILD-PLAN U00, MEASURED)
 const ASSET_RE = /\.(glb|gltf|bin|ktx2|drc|wasm|hdr|exr)(\?|$)|\/basis_transcoder\.js(\?|$)/;
@@ -20,7 +21,7 @@ function parseArgs(argv) {
   const opts = {
     runs: 5, cdp: 9351, width: 1920, height: 1080, warmup: 60, frames: 300,
     clock: "2026-10-24T15:00:00+09:00",
-    chrome: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    chrome: CHROME,
     compare: null, liveBackends: false,
     // Synthetic traffic agents fed through a fake simulation WebSocket (see fakeSocketScript); 0 sends none.
     agents: 0,

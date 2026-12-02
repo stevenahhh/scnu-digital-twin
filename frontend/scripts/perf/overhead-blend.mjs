@@ -52,6 +52,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { D4_SCENE_ANCHOR, EXTENT } from "../campus-model/lib/frame.mjs";
 import { DEFAULT_SHEET, openSheet } from "../campus-model/lib/ngiiSheet.mjs";
+import { CHROME } from "./lib/chromePath.mjs";
 import { decodePng, encodePng } from "../campus-model/lib/png.mjs";
 import { GRID_CONVERGENCE_DEG, sceneToTm, tmToPixel, tmToScene, wgs84ToTm } from "../../src/geo/epsg5186.mjs";
 import { occlusionMask } from "../campus-model/lib/occlusion.mjs";
@@ -61,7 +62,6 @@ import { resolveCampusModelUrl } from "../../src/campusModelAsset.mjs";
 import { EDGE_THRESHOLD, VISIBLE, aggregate, aggregateVisible, canopyMask, footprintMask, measureTile, measureVisible, pointInRing, renderHalf, residualsMarkdown, sideBySide, tileGrid } from "./overheadBlendCore.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const CAMPUS = join(HERE, "../campus-model/data/osm-campus.json");
 const BUILDINGS = join(HERE, "../campus-model/data/gis-buildings.json");
 // Ground-only render of the visible-ground mode: the GLB roots and runtime groups that are not ground.

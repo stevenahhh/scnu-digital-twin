@@ -9,6 +9,10 @@ from typing import TextIO
 
 from harness.config import EVAL_TOOL_CAP
 
+# Windows has neither O_DIRECTORY nor dir_fd. It has no eval sandbox either (sandbox.py), so no kernel can rename
+# inside the jail while a path is opened, and the already-checked path is opened directly.
+DIRECTORY_DESCRIPTORS = hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd
+
 
 class InvalidPath(ValueError):
     """The requested path leaves the allowed roots or traverses a symlink."""
@@ -41,6 +45,10 @@ class FileTools:
         root, parts = self._resolve(path)
         if not parts:
             raise InvalidPath(path)
+        if not DIRECTORY_DESCRIPTORS:
+            with open(root.joinpath(*parts), encoding="utf-8", errors="replace") as stream:
+                yield stream
+            return
         # Directory descriptors keep a concurrent kernel rename from escaping the jail.
         descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:

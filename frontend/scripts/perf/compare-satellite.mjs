@@ -31,11 +31,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { D4_SCENE_ANCHOR, SCENE_UNITS_PER_METRE, modelToGeo } from "../campus-model/lib/frame.mjs";
+import { CHROME } from "./lib/chromePath.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../..");
 const RESEARCH = join(REPO, ".omo/ulw-research/20261023-181400");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const METRES_PER_PIXEL = 0.25;
 
 // Window centres in scene units (picked on the z19 mosaic); sizes in metres (=> 800 x 600 px at 0.25 m/px).

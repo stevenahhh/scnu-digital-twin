@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import resource
 import shutil
 import signal
 import struct
@@ -246,6 +245,9 @@ class EvalKernel:
         self._calls = 0
 
     def _limits(self) -> None:
+        # POSIX only; on Windows there is no sandbox backend, so the kernel never starts and this never runs.
+        import resource
+
         resource.setrlimit(resource.RLIMIT_CPU, (self._cpu_s, self._cpu_s))
         resource.setrlimit(resource.RLIMIT_FSIZE, (self._file_bytes, self._file_bytes))
         resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))

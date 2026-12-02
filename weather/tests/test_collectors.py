@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
+import time
 
 import pytest
 
@@ -183,6 +184,7 @@ def _process_in_utc(monkeypatch):
     time.tzset()
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset is POSIX-only: Windows cannot switch the process zone")
 def test_base_times_follow_korean_time_on_a_utc_server(monkeypatch):
     import time
     _process_in_utc(monkeypatch)
