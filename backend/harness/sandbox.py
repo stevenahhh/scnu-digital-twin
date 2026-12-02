@@ -6,9 +6,13 @@ import os
 import resource
 import shutil
 import signal
+import struct
+import subprocess
 import sys
+import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import psutil
@@ -16,6 +20,9 @@ import psutil
 Bridge = Callable[[dict], Awaitable[str]]
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+BWRAP = "/usr/bin/bwrap"
+# Paths inside the Linux jail: the session work dir and the read-only reference corpus.
+LINUX_WORK, LINUX_REF = "/work", "/ref"
 INTERRUPT_GRACE_S = 2.0
 MEMORY_POLL_S = 0.25
 MANY_CONCURRENCY = 8
@@ -92,12 +99,23 @@ def _python_home() -> Path:
 
 
 def _inner_python() -> Path:
-    # Homebrew's bin/python3.x is a launcher that spawns this binary; fork is denied in the jail.
-    return _python_home() / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    if sys.platform == "darwin":
+        # Homebrew's bin/python3.x is a launcher that spawns this binary; fork is denied in the jail.
+        return _python_home() / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    # A venv's python is a symlink to the system interpreter under /usr, which the Linux jail mounts read-only.
+    return Path(os.path.realpath(sys.executable))
+
+
+def _backend() -> str | None:
+    if sys.platform == "darwin" and os.path.exists(SANDBOX_EXEC) and _inner_python().exists():
+        return "sandbox-exec"
+    if sys.platform == "linux" and _bwrap_works():
+        return "bwrap"
+    return None
 
 
 def sandbox_available() -> bool:
-    return sys.platform == "darwin" and os.path.exists(SANDBOX_EXEC) and _inner_python().exists()
+    return _backend() is not None
 
 
 def eval_status() -> str:
@@ -120,6 +138,84 @@ def _profile(jail: Path, ref: Path | None) -> str:
     )
 
 
+# --- Linux: bubblewrap namespaces + a seccomp filter -------------------------------------------------
+# The jail sees /usr read-only, its work dir at /work and the reference corpus at /ref. /home and /root are
+# empty mode-0 directories and /tmp is read-only, so the repository, ~/.omo and the env file read as
+# PermissionError, as under the macOS profile. Every namespace is unshared (no network, own pids). The
+# seccomp filter denies fork, vfork, process clones (threads stay allowed) and socket creation with EPERM;
+# clone3 answers ENOSYS so glibc falls back to clone, where the flags can be checked.
+_AUDIT_ARCH_X86_64 = 0xC000003E
+_X32_SYSCALL_BIT = 0x40000000
+_CLONE_THREAD = 0x00010000
+_SYS = {"socket": 41, "socketpair": 53, "clone": 56, "fork": 57, "vfork": 58, "clone3": 435}
+_RET_ALLOW, _RET_KILL, _RET_ERRNO = 0x7FFF0000, 0x80000000, 0x00050000
+_EPERM, _ENOSYS = 1, 38
+
+
+def _seccomp_filter() -> bytes:
+    """Classic BPF program (struct sock_filter[]) for bwrap --seccomp, x86_64 only."""
+    ld, jeq, jset, ret = 0x20, 0x15, 0x45, 0x06
+    allow, eperm, enosys, kill = "allow", "eperm", "enosys", "kill"
+    program: list[tuple] = [
+        (ld, None, None, 4),                                   # seccomp_data.arch
+        (jeq, None, kill, _AUDIT_ARCH_X86_64),
+        (ld, None, None, 0),                                   # seccomp_data.nr
+        (jset, kill, None, _X32_SYSCALL_BIT),
+        *[(jeq, eperm, None, _SYS[name]) for name in ("fork", "vfork", "socket", "socketpair")],
+        (jeq, enosys, None, _SYS["clone3"]),
+        (jeq, None, allow, _SYS["clone"]),
+        (ld, None, None, 16),                                  # clone flags: low word of args[0]
+        (jset, allow, eperm, _CLONE_THREAD),
+    ]
+    labels = {allow: len(program), eperm: len(program) + 1, enosys: len(program) + 2, kill: len(program) + 3}
+    program += [(ret, None, None, _RET_ALLOW), (ret, None, None, _RET_ERRNO | _EPERM),
+                (ret, None, None, _RET_ERRNO | _ENOSYS), (ret, None, None, _RET_KILL)]
+    out = bytearray()
+    for index, (code, jt, jf, k) in enumerate(program):
+        offset = lambda target: 0 if target is None else labels[target] - index - 1  # noqa: E731
+        out += struct.pack("<HBBI", code, offset(jt), offset(jf), k)
+    return bytes(out)
+
+
+def _bwrap_args(work: Path, ref: Path | None, seccomp_fd: int) -> list[str]:
+    args = [
+        BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+        "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev",
+        "--perms", "0000", "--dir", "/home", "--perms", "0000", "--dir", "/root", "--perms", "0555", "--dir", "/tmp",
+        "--bind", str(work), LINUX_WORK,
+    ]
+    if ref:
+        args += ["--ro-bind", str(ref), LINUX_REF]
+    return args + ["--chdir", LINUX_WORK, "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+                   "--setenv", "LANG", "C.UTF-8", "--setenv", "HOME", LINUX_WORK, "--seccomp", str(seccomp_fd)]
+
+
+def _seccomp_fd() -> int:
+    fd = os.memfd_create("scnu-seccomp")
+    os.write(fd, _seccomp_filter())
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+@cache
+def _bwrap_works() -> bool:
+    # bwrap needs user namespaces; Ubuntu 24.04 allows them only with an AppArmor profile for /usr/bin/bwrap.
+    if os.uname().machine != "x86_64" or not os.path.exists(BWRAP):
+        return False
+    fd = _seccomp_fd()
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            probe = subprocess.run(
+                [*_bwrap_args(Path(work), None, fd), "--", str(_inner_python()), "-I", "-S", "-c", "pass"],
+                pass_fds=(fd,), capture_output=True, timeout=10, check=False)
+        return probe.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        os.close(fd)
+
+
 @dataclass
 class EvalResult:
     stdout: str
@@ -132,8 +228,9 @@ class EvalKernel:
     def __init__(self, jail: Path, *, bridge: Bridge, ref_dir: Path | None = None, timeout_s: float = 20.0,
                  output_cap: int = 6000, max_calls: int = 100, cpu_s: int = 300, file_mb: int = 10,
                  memory_mb: int = 512) -> None:
-        if not sandbox_available():
-            raise RuntimeError("eval sandbox requires macOS sandbox-exec")
+        self._backend = _backend()
+        if self._backend is None:
+            raise RuntimeError("eval sandbox requires macOS sandbox-exec or Linux bubblewrap")
         jail.mkdir(parents=True, exist_ok=True)
         self.jail = Path(os.path.realpath(jail))
         self._ref = Path(os.path.realpath(ref_dir)) if ref_dir else None
@@ -154,13 +251,33 @@ class EvalKernel:
         resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
 
     async def _start(self) -> asyncio.subprocess.Process:
-        self._process = await asyncio.create_subprocess_exec(
-            SANDBOX_EXEC, "-p", _profile(self.jail, self._ref), str(_inner_python()), "-I", "-S", "-B", "-u",
-            "-c", WORKER, json.dumps(ALLOWED_IMPORTS),
-            cwd=self.jail, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(self.jail)},
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            preexec_fn=self._limits, limit=8 * 1024 * 1024)
+        python = [str(_inner_python()), "-I", "-S", "-B", "-u", "-c", WORKER, json.dumps(ALLOWED_IMPORTS)]
+        common = dict(cwd=self.jail, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                      stderr=asyncio.subprocess.DEVNULL, preexec_fn=self._limits, limit=8 * 1024 * 1024)
+        if self._backend == "sandbox-exec":
+            self._process = await asyncio.create_subprocess_exec(
+                SANDBOX_EXEC, "-p", _profile(self.jail, self._ref), *python,
+                env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(self.jail)}, **common)
+            return self._process
+        fd = _seccomp_fd()
+        try:
+            self._process = await asyncio.create_subprocess_exec(
+                *_bwrap_args(self.jail, self._ref, fd), "--", *python, env={}, pass_fds=(fd,), **common)
+        finally:
+            os.close(fd)
         return self._process
+
+    def _interrupt(self, process: asyncio.subprocess.Process) -> None:
+        # Under bwrap the pid we hold is bwrap's; SIGINT goes to the interpreter so the kernel keeps its state.
+        if self._backend == "bwrap":
+            try:
+                for child in psutil.Process(process.pid).children(recursive=True):
+                    if child.exe() == str(_inner_python()):
+                        child.send_signal(signal.SIGINT)
+                        return
+            except psutil.Error:
+                pass
+        process.send_signal(signal.SIGINT)
 
     async def _ask_bridge(self, request: dict) -> str:
         if self._calls >= self._max_calls:
@@ -221,7 +338,7 @@ class EvalKernel:
             try:
                 msg = await asyncio.wait_for(asyncio.shield(exchange), limit)
             except asyncio.TimeoutError:
-                process.send_signal(signal.SIGINT)
+                self._interrupt(process)
                 try:
                     msg = await asyncio.wait_for(exchange, INTERRUPT_GRACE_S)
                     msg["error"] = f"interrupted after {limit:g}s timeout; variables kept"
