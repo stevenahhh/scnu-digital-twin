@@ -57,6 +57,8 @@ async def test_stream_yields_events_and_sends_only_the_given_delta() -> None:
     assert body["model"] == "claude-sonnet-5-5"
     assert body["session_id"] == "u1-s1"
     assert body["stream"] is True
+    # NORMAL keeps the conversation in the key owner's TimelyGPT chat list (the default type is not listed there)
+    assert body["chat_type"] == "NORMAL"
     assert body["messages"] == [{"role": "user", "content": "hi"}]
     assert "checkpoint_id" not in body
     assert fake.requests[-1].headers["authorization"] == "Bearer jwt-1"
