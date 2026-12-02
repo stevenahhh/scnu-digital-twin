@@ -12,31 +12,81 @@ export function addHillsideGarden(glb,node,ground) {
   const y = (x,z) => ground(centre[0]+x,centre[1]+z);
   const beds = new Kit();
   const soil = rgb("#865b3c"), ridge = rgb("#a07752");
-  function groundStrip(left,right,start,end,top,color) {
-    for(let z=start; z<end; z+=.5) {
-      const back=Math.min(end,z+.5);
-      for(let x=left; x<right; x+=.5) {
-        const edge=Math.min(right,x+.5);
-        beds.prism([[x,z],[edge,z],[edge,back],[x,back]],
-          (s,t)=>y(s,t)-.07,(s,t)=>y(s,t)+top,color);
+  // Sections across the yellow outline, in the existing garden's local frame.
+  // The cultivated strip tapers toward the wall at the uphill end.
+  const sections = [[-4.3,-2.8,1.2],[-3.5,-3.9,4.0],[0,-4.0,4.5],
+    [6,-4.1,3.9],[17.8,-5.4,2.8],[26,-6.4,-.4],[30.8,-6.4,-5.5]];
+  const leftRight = z => {
+    const i = sections.findIndex((p,index) => index>0 && z<=p[0]);
+    const [a,b] = [sections[i-1],sections[i]];
+    const t=(z-a[0])/(b[0]-a[0]);
+    return [1,2].map(k=>a[k]+t*(b[k]-a[k]));
+  };
+  const rows=4;
+  function band(z, fraction) {
+    const [left,right]=leftRight(z);
+    return left+(right-left)*fraction;
+  }
+  function strip(start,end,lo,hi,top,color) {
+    const divisions=Math.ceil((end-start)/.45);
+    for(let i=0;i<divisions;i++) {
+      const z=start+(end-start)*i/divisions, back=i+1===divisions?end:start+(end-start)*(i+1)/divisions;
+      const slices=Math.ceil(Math.max(band(z,hi)-band(z,lo),band(back,hi)-band(back,lo))/.45);
+      for(let j=0;j<slices;j++){
+        const a=lo+(hi-lo)*j/slices,b=lo+(hi-lo)*(j+1)/slices;
+        const ring=[[band(z,a),z],[band(z,b),z],[band(back,b),back],[band(back,a),back]];
+        beds.prism(ring,(x,t)=>y(x,t)-.12,(x,t)=>y(x,t)+top,color);
       }
     }
   }
-  groundStrip(-3.8,3.8,-3.5,3.5,.09,soil);
-  for(let row=0;row<4;row++) {
-    const x=-2.8+row*1.8;
-    groundStrip(x-.45,x+.45,-3.1,2.9,.22,ridge);
-    for(let col=0;col<8;col++) {
-      const z=-2.8+col*.76, h=y(x,z)+.24;
-      for(let i=0;i<5;i++){
-        const a=i*2*Math.PI/5+col*.3;
-        part(beds,leaf,[x+.105*Math.sin(a),h+.1,z+.105*Math.cos(a)],
-          [.085,.10,.17],i%2 ? "#638f41" : "#427c42",rotate(-.55,a,0));
+  for(let i=1;i<sections.length;i++) strip(sections[i-1][0],sections[i][0],0,1,.13,soil);
+
+  // Share one low-poly seedling mesh across rows; leave cross paths between plots.
+  const crop=new Kit();
+  for(let i=0;i<5;i++){
+    const a=i*2*Math.PI/5;
+    part(crop,leaf,[.105*Math.sin(a),.1,.105*Math.cos(a)],[.085,.10,.17],
+      i%2 ? "#638f41" : "#427c42",rotate(-.55,a,0));
+  }
+  part(crop,leaf,[0,.17,0],[.11,.13,.11],"#87aa50");
+  const translations=[],rotations=[];
+  for(const [start,end] of [[-3.3,3.4],[4.5,11.1],[12.1,18.7],[19.8,26.5],[27.4,29.5]]) {
+    for(let row=0;row<rows;row++){
+      const mid=(row+.5)/rows;
+      strip(start,end,mid-.055,mid+.055,.26,ridge);
+      for(let z=start+.32;z<end-.15;z+=.85) {
+        const x=band(z,mid);
+        translations.push(x,y(x,z)+.26,z);
+        rotations.push(...rotate(0,row+z,0).toArray());
       }
-      part(beds,leaf,[x,h+.17,z],[.11,.13,.11],row%2 ? "#92af49" : "#70a454");
     }
   }
 
+  const plantings=node("GardenPlantings",crop,{extensions:glb.instancingExtension({
+    translations:Float32Array.from(translations), rotations:Float32Array.from(rotations),
+    scales:new Float32Array(translations.length).fill(1),
+  })});
+
+  // Across the red strip, level stone treads rise from the parking apron to the cross path.
+  const stairs=new Kit();
+  const foot=[19,-6],head=[3.95,3.96],dx=head[0]-foot[0],dz=head[1]-foot[1];
+  const length=Math.hypot(dx,dz),side=[-dz/length,dx/length],halfWidth=1.72;
+  const edge=(t,w)=>[foot[0]+dx*t+side[0]*w,foot[1]+dz*t+side[1]*w];
+  let lastTop=y(...foot);
+  const steps=31;
+  for(let i=0;i<steps;i++){
+    const lo=i/steps,hi=(i+1)/steps;
+    const ring=[edge(lo,-halfWidth),edge(lo,halfWidth),edge(hi,halfWidth),edge(hi,-halfWidth)];
+    const heights=[];
+    for(const t of [lo,(lo+hi)/2,hi])
+      for(const w of [-halfWidth,-halfWidth/2,0,halfWidth/2,halfWidth])
+        heights.push(y(...edge(t,w)));
+    const top=Math.max(lastTop+.045,Math.max(...heights)+.14);
+    lastTop=top;
+    stairs.prism(ring,(x,z)=>y(x,z)-.17,top,{
+      top:rgb(["#aaa79e","#b3afa5","#a6a59d"][i%3]),side:rgb("#787870")
+    });
+  }
   const sign=new Kit();
   part(sign,box,[0,.85,0],[2.55,.72,.09],"#384f41");
   for(const x of [-.92,.92]) part(sign,box,[x,.38,0],[.1,.76,.1],"#9b7954");
@@ -83,6 +133,6 @@ export function addHillsideGarden(glb,node,ground) {
   }
   glb.addNode({name:"E7_E8_HillsideGarden",translation:[centre[0],0,centre[1]],
     extras:{label:"흙배삶 텃밭",placement:"Illustrative hillside plot between E7 and E8"},
-    children:[node("GardenBeds",beds),signNode,farmer("GardenHoe",-.12,-1.6,-1.15,false),farmer("GardenWater",1.9,1.1,1.1,true)]
+    children:[node("GardenBeds",beds),node("GardenStoneSteps",stairs),plantings,signNode,farmer("GardenHoe",-.12,-1.6,-1.15,false),farmer("GardenWater",1.9,1.1,1.1,true)]
   },{root:true});
 }
