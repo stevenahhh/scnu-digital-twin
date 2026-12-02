@@ -96,6 +96,7 @@ test("dormitory blocks are numbered by GLB suffix order and share the dormitory 
   assert.deepEqual(ids.map((id) => entry(id).displayName), [1, 2, 3, 4, 5].map((n) => `학생생활관 ${n}동`));
   for (const id of ids) assert.equal(entry(id).group, "dormitory");
   assert.equal(clusterLabelFor("dormitory", 5), "학생생활관 5동");
+  assert.equal(clusterLabelFor("인문예술대학", 2), "E8 인문예술대학");
   assert.equal(clusterLabelFor("교직원테니스장 부속 시설", 2), "교직원테니스장 부속 시설 2곳");
 });
 
