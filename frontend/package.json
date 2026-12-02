@@ -7,6 +7,7 @@
     "dev:vworld": "vite --host 127.0.0.1 --port 5173 --open index-vworld.html",
     "dev:solar": "vite --host 127.0.0.1 --port 5173 --open index-solar.html",
     "dev:paper": "vite --host 127.0.0.1 --port 5173 --open index-paper.html",
+    "dev:operator": "vite --host 127.0.0.1 --port 5174 --open /operator.html",
     "build": "vite build",
     "build:vworld": "vite build --mode vworld --outDir dist-vworld",
     "build:solar": "vite build --mode solar --outDir dist-solar",
