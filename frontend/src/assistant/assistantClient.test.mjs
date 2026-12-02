@@ -70,6 +70,26 @@ test("all private endpoints carry bearer and a stable guest identity, including 
   assert.deepEqual(JSON.parse(requests[5].body), { confirm_id: "c1", decision: "approve" });
 });
 
+test("a guest chats without browser storage and on plain http, keeping one identity for the visit", async () => {
+  const blocked = { getItem() { throw new DOMException("denied", "SecurityError"); }, setItem() { throw new DOMException("denied", "SecurityError"); } };
+  // http:// origins (the public server) are not secure contexts, so crypto.randomUUID is missing there
+  Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+  try {
+    const ids = [];
+    const options = {
+      session: { token: "test-session", account }, storage: blocked, apiBase: "http://assistant.test",
+      fetchImpl: async (_url, init) => { ids.push(init.headers["X-Assistant-Client"]); return new Response("{}"); },
+    };
+    await createAssistantClient(options).list();
+    await createAssistantClient(options).list();
+    await createAssistantClient({ ...options, storage: () => undefined }).list();
+    assert.match(ids[0], /^[A-Za-z0-9_-]{22,64}$/);
+    assert.equal(new Set(ids).size, 1);
+  } finally {
+    delete globalThis.crypto.randomUUID;
+  }
+});
+
 test("a local-only session sends nothing and an account session needs no guest storage", async () => {
   let calls = 0;
   const fetchImpl = async (_url, init) => {

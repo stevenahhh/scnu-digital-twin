@@ -1,4 +1,5 @@
 import { WEATHER_API_URL } from "../simulation/utils/apiConfig.js";
+import { browserStorage } from "../utils/browserStorage.mjs";
 
 export const SESSION_KEY = "scnu.session";
 export const PASSWORD_LENGTH = 8;
@@ -27,7 +28,7 @@ const localGuest = (role) => ({ token: null, expiresAt: null, account: { id: `gu
 // 로그인 세션 하나를 들고 있는 저장소. 세션은 localStorage(SESSION_KEY)에 남아 새로 고침 뒤에도 이어진다.
 // 화면은 역할(student·admin)로 갈리고, 권한은 서버가 토큰으로 확인한다(GET은 공개, 그 밖의 메서드는 관리자).
 export function createSessionStore({
-  storage = () => globalThis.localStorage ?? null,
+  storage = browserStorage,
   fetchImpl = (...args) => globalThis.fetch(...args),
   apiBase = WEATHER_API_URL,
   now = Date.now,

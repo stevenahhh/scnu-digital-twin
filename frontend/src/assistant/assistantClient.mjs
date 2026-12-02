@@ -1,8 +1,40 @@
 import { authorizedFetch, sessionStore } from "../auth/session.mjs";
 import { ASSISTANT_API_URL } from "../simulation/utils/apiConfig.js";
+import { browserStorage } from "../utils/browserStorage.mjs";
 
 export const ASSISTANT_LOGIN_NOTICE = "도우미는 서버에 로그인한 뒤 사용할 수 있습니다";
 const CLIENT_KEY = "scnu.assistant.client";
+const CLIENT_ID = /^[A-Za-z0-9_-]{22,64}$/;
+// 저장소를 쓸 수 없으면(차단, 시크릿 창) 이 방문 동안만 같은 게스트 식별자를 쓴다. 새로 고치면 새 게스트가 된다.
+let visitClientId = null;
+
+// crypto.randomUUID는 보안 컨텍스트(https, localhost)에만 있어 http 공인 주소에서는 없다. getRandomValues는 어디서나 된다.
+function newClientId() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const ignoreDenied = (action) => {
+  try {
+    return action();
+  } catch (error) {
+    if (!(error instanceof DOMException)) throw error;
+    return null;
+  }
+};
+
+// 게스트 대화의 주인을 가르는 식별자. 저장소에 있으면 그것을, 없으면 새로 만들어 저장해 둔다(못 하면 메모리에만).
+function guestClientId(storage) {
+  const store = ignoreDenied(() => (typeof storage === "function" ? storage() : storage));
+  const stored = ignoreDenied(() => store?.getItem(CLIENT_KEY) ?? null);
+  if (CLIENT_ID.test(stored ?? "")) {
+    visitClientId = stored;
+    return stored;
+  }
+  visitClientId ??= newClientId();
+  ignoreDenied(() => store?.setItem(CLIENT_KEY, visitClientId));
+  return visitClientId;
+}
 
 export class AssistantError extends Error {
   constructor(code, message, retryAfter = null) {
@@ -41,25 +73,12 @@ export function parseSSE(buffer, chunk) {
 
 export function createAssistantClient({
   session = sessionStore.getSession(), apiBase = ASSISTANT_API_URL,
-  fetchImpl = authorizedFetch, storage = () => globalThis.localStorage,
+  fetchImpl = authorizedFetch, storage = browserStorage,
 } = {}) {
   async function request(path, { method = "GET", body, signal, stream = false } = {}) {
     if (!session?.token) throw new AssistantError("login_required", ASSISTANT_LOGIN_NOTICE);
     const headers = { Authorization: `Bearer ${session.token}`, Accept: stream ? "text/event-stream" : "application/json" };
-    if (session.account.guest) {
-      try {
-        const store = typeof storage === "function" ? storage() : storage;
-        let clientId = store.getItem(CLIENT_KEY);
-        if (!/^[A-Za-z0-9_-]{22,64}$/.test(clientId ?? "")) {
-          clientId = globalThis.crypto.randomUUID();
-          store.setItem(CLIENT_KEY, clientId);
-        }
-        headers["X-Assistant-Client"] = clientId;
-      } catch (error) {
-        if (!(error instanceof DOMException || error instanceof TypeError)) throw error;
-        throw new AssistantError("storage_unavailable", "게스트 대화를 시작하려면 브라우저 저장소를 허용해 주세요");
-      }
-    }
+    if (session.account.guest) headers["X-Assistant-Client"] = guestClientId(storage);
     if (body !== undefined) headers["Content-Type"] = "application/json";
     let response;
     try {
