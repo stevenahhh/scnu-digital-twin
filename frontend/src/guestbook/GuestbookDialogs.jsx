@@ -71,10 +71,9 @@ export function GuestbookWriteDialog({ open, onSubmit, onClose }) {
   };
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !pending) onClose(); }}>
-      <DialogContent data-qa="guestbook-write" className={`max-w-md ${TOP_ANCHORED}`}>
+      <DialogContent data-qa="guestbook-write" aria-describedby={undefined} className={`max-w-md ${TOP_ANCHORED}`}>
         <DialogHeader>
           <DialogTitle>방명록 작성</DialogTitle>
-          <DialogDescription className="break-keep [text-wrap:balance]">확인을 누르면 공과대학 3호관으로 들어가는 입장 장면이 재생됩니다.</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4">
           {failure && <Alert tone="danger" source="guestbook" title={failure} />}

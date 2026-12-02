@@ -6,18 +6,16 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { simulationToThree } from "../simulation/utils/coordinateTransform";
 import { prefersReducedMotion } from "../camera/useFlyTo.mjs";
 import { scriptedCamera } from "../camera/scriptedCamera.mjs";
-import { entranceFrame, entrancePath, liftedView } from "./entrance.mjs";
+import { D4_SHOT, entranceFrame, entrancePath, liftedView } from "./entrance.mjs";
 import { VISITOR_CLIPS, moveSkinUvs, paintSkinAtlas, pickVisitorCharacter, visitorSkinColumn } from "./visitorCharacters.mjs";
 import { entranceQueue, useCurrentEntrance } from "./entranceQueue.mjs";
 
 // 캐릭터 키(m)와 카메라 구도(m). 장면 단위로는 coordinateConfig.scale을 곱한다.
-// 북쪽 끝면 앞은 큰 나무(수관 밑면 높이 약 2.2 m)가 덮고 있어 위에서 내려다보면 캐릭터가 가려진다. 카메라는 수관 아래 눈높이에 둔다.
-// 높이는 CityModel의 지면 여유(CAMERA_GROUND_CLEARANCE, 약 2.4 m)보다 높아야 하고, 문에서는 건물 위로 올려 잡은
-// 지면 격자 한 칸(약 6.4 m)보다 멀어야 한다. 그렇지 않으면 그 보정이 매 프레임 카메라를 지붕 높이로 들어 올려 이름표가 어긋난다.
+// 입구는 두 동 사이 통로(위로 9 m부터 연결동)에 있어 위에서 내려다보면 연결동에 가려진다. 카메라는 통로 밖 눈높이(D4_SHOT)에 둔다.
+// 높이는 CityModel의 지면 여유(CAMERA_GROUND_CLEARANCE, 약 2.4 m)보다 높아야 하고, 건물 위로 올려 잡은 지면 격자 한 칸(약 6.4 m)보다
+// 건물에서 멀어야 한다. 그렇지 않으면 그 보정이 매 프레임 카메라를 지붕 높이로 들어 올려 이름표가 어긋난다.
 const VISITOR_HEIGHT_M = 2.2;
-const SHOT_FROM_DOOR_M = 7;
 const SHOT_UP_M = 2.6;
-const SHOT_SIDE_M = 11;
 const CAMERA_FLY_MS = 900;
 const FOLLOW_RATE = 2.5;
 // 이름표는 머리 뼈(Kenney 리그의 head) 위로, 발에서 머리 뼈까지 높이의 이 비율만큼 띄운다(큰 머리를 넘긴다).
@@ -102,14 +100,10 @@ function VisitorEntrance({ visit, coordinateConfig, resolveHeight, controlsRef, 
     const start = toScene(path.start);
     const door = toScene(path.door);
     const along = door.clone().sub(start).setY(0).normalize();
-    const side = new THREE.Vector3(along.z, 0, -along.x);
-    // side는 걸어가는 방향의 왼쪽이다. 북쪽 끝면 앞에서 왼쪽(동쪽)은 도로로 트여 있고 오른쪽(서쪽)은 숲이다.
-    // 카메라는 왼쪽 앞 눈높이에서 다가오는 캐릭터를 비스듬히 마주본다. 얼굴과 들어갈 면이 함께 보인다.
+    // 카메라는 통로 동쪽 입구 밖 눈높이에서 통로를 걸어오는 캐릭터를 옆에서 비스듬히 본다. 얼굴과 들어갈 면이 함께 보인다.
     const target = start.clone().lerp(door, 0.5).add(new THREE.Vector3(0, height * 0.5, 0));
-    const position = door.clone()
-      .addScaledVector(along, -SHOT_FROM_DOOR_M * scale)
-      .addScaledVector(side, SHOT_SIDE_M * scale);
-    position.y = resolveHeight(position) + SHOT_UP_M * scale;
+    const position = toScene(D4_SHOT);
+    position.y += SHOT_UP_M * scale;
     return { target, position, heading: Math.atan2(along.x, along.z) };
   }, [height, path, resolveHeight, scale, toScene]);
 
