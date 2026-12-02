@@ -259,15 +259,16 @@ function getSelectableMeta(object) {
 
   // 생성기의 BLD_SCNU_* 선택 대리 노드(pickProxy)는 공통 요소 목록에 없으므로 이름을 GLB extras.label에서 가져온다.
   const proxy = Boolean(node.userData?.pickProxy);
+  const detailedE2 = rawName === "BLD_SCNU_E2" && CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed;
+  const workStatus = buildingMeta.elementId === "BLD_C1" ? "앞 광장 조성 중" : detailedE2 ? "공사 중" : null;
+  const label = detailedE2 ? node.userData.label : buildingMeta.label ?? (proxy ? node.userData.label : null);
   return {
     name: rawName,
     elementId: buildingMeta.elementId,
     // 팝업·미기후 요청에 쓰는 요소 id. 대장 코드가 기존 요소와 같은 대리 노드는 그 요소(BLD_A6 등)를 쓴다.
     dataElementId:
       (proxy ? resolveProxyDataElementId(rawName, node.userData, ELEMENT_NAME_MAP) : null) ?? buildingMeta.elementId,
-    label: (rawName === "BLD_SCNU_E2" && CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed)
-      ? `${node.userData.label} · 공사 중`
-      : buildingMeta.label ?? (proxy ? node.userData.label ?? null : null),
+    label: label && workStatus ? `${label} · ${workStatus}` : label ?? null,
     proxy,
     // 생성기가 GLB extras에 남긴 추정 계보(새 필드). 패널의 추정 표기만 읽는다.
     heightLineage: node.userData?.heightLineage ?? null,
