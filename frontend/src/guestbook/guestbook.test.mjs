@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createOperatorClient, OperatorError } from "../operator/operatorClient.mjs";
 import { createLiveConnection } from "../live/liveEvents.mjs";
-import { ENTRANCE_MS, entrancePath, entranceFrame, liftedView } from "./entrance.mjs";
+import { D4_APPROACH, D4_DOOR, ENTRANCE_MS, entrancePath, entranceFrame, liftedView } from "./entrance.mjs";
 import { normalizeStudentId, validateVisitor } from "./visitorForm.mjs";
-import { VISITOR_CHARACTERS, pickVisitorCharacter } from "./visitorCharacters.mjs";
+import { VISITOR_CHARACTERS, VISITOR_SKIN_TONE, moveSkinUvs, pickVisitorCharacter, visitorSkinColumn } from "./visitorCharacters.mjs";
 import { entranceQueue } from "./entranceQueue.mjs";
 import { createVisitorClient } from "./visitorClient.mjs";
 import { createVisitorFormStore } from "./visitorFormStore.mjs";
+import { createRemoteCommandRegistry } from "../live/remoteCommands.mjs";
 
 const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -117,10 +119,18 @@ test("the form store shows the latest request until it closes or its time runs o
 });
 
 test("the entrance walks along the walkway to the door in five seconds and then disappears", () => {
-  const path = entrancePath({ x: 16.83, z: 19.62 }, { x: 16.83, z: 0 }, 11);
+  // The user placed the entrance at the centre of the lab wing face across the passage from the faculty-wing door
+  // ENT_D4_E1 (16.83, 19.62). data/building-forms.json BLD_D4 masses[0] has that face from (-11.67, 5.95) to
+  // (13.97, -0.9) in simulation coordinates: midpoint (1.15, 2.53), outward (passage-side) normal (0.258, 0.966).
+  assert.deepEqual(D4_DOOR, { x: 1.15, z: 2.53 });
+  const out = { x: D4_APPROACH.x - D4_DOOR.x, z: D4_APPROACH.z - D4_DOOR.z };
+  const length = Math.hypot(out.x, out.z);
+  assert.ok(Math.abs(out.x / length - 0.258) < 0.005 && Math.abs(out.z / length - 0.966) < 0.005);
+  const path = entrancePath(D4_DOOR, D4_APPROACH, 11);
   assert.ok(Math.abs(Math.hypot(path.start.x - path.door.x, path.start.z - path.door.z) - 11) < 1e-9);
-  // the start lies on the walkway side of the door and the walker ends a step inside the building
-  assert.ok(path.start.z < path.door.z && path.inside.z > path.door.z);
+  // the start lies in the passage north of the face, short of the faculty wing, and the walker ends a step inside
+  assert.ok(path.start.z < 19);
+  assert.ok(path.start.z > path.door.z && path.inside.z < path.door.z);
   assert.equal(ENTRANCE_MS, 5000);
   const first = entranceFrame(path, 0);
   const middle = entranceFrame(path, 2000);
@@ -146,6 +156,52 @@ test("the visitor character follows only the gender, and the seed picks the same
   const used = new Set(Array.from({ length: 60 }, (_, seed) => pickVisitorCharacter("male", seed * 7919)));
   assert.equal(used.size, 7, "every male character can appear");
   assert.match(pickVisitorCharacter("female", 3), /^\/characters\/character-female-[b-f]\.glb$/);
+});
+
+// Minimal GLB reader: the visitor skin table must match the shipped character assets.
+function readCharacterMesh(file) {
+  const buffer = readFileSync(new URL(`../../public/characters/${file}`, import.meta.url));
+  const jsonLength = buffer.readUInt32LE(12);
+  const json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString());
+  const bin = buffer.subarray(28 + jsonLength);
+  const accessor = (index) => {
+    const a = json.accessors[index];
+    const view = json.bufferViews[a.bufferView];
+    const size = { VEC2: 2, VEC4: 4 }[a.type];
+    const Type = { 5126: Float32Array, 5121: Uint8Array, 5123: Uint16Array }[a.componentType];
+    const stride = view.byteStride || size * Type.BYTES_PER_ELEMENT;
+    const start = bin.byteOffset + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    return (i) => Array.from(new Type(bin.buffer.slice(start + i * stride, start + i * stride + size * Type.BYTES_PER_ELEMENT)));
+  };
+  const boneNames = json.skins[0].joints.map((node) => json.nodes[node].name);
+  return json.meshes.map((mesh) => {
+    const { attributes } = mesh.primitives[0];
+    const uvs = Array.from({ length: json.accessors[attributes.TEXCOORD_0].count }, (_, i) => accessor(attributes.TEXCOORD_0)(i));
+    return { name: mesh.name, uvs, count: uvs.length, uv: (i) => uvs[i], setUv: (i, u, v) => { uvs[i] = [u, v]; },
+      joints: accessor(attributes.JOINTS_0), weights: accessor(attributes.WEIGHTS_0), boneNames };
+  });
+}
+
+test("every visitor shows the one skin tone: the face and hands move to the painted atlas cell", () => {
+  assert.match(VISITOR_SKIN_TONE, /^#[0-9a-f]{6}$/);
+  const files = [...VISITOR_CHARACTERS.male, ...VISITOR_CHARACTERS.female].map((url) => url.split("/").pop());
+  for (const file of files) {
+    const column = visitorSkinColumn(`/characters/${file}`);
+    assert.ok(Number.isInteger(column), file);
+    const meshes = Object.fromEntries(readCharacterMesh(file).map((mesh) => [mesh.name, mesh]));
+    const before = meshes["head-mesh"].uvs.map(([u, v]) => [u, v]);
+    // every Kenney head shares one 220-vertex face block (the only head vertices in the listed cell), and the
+    // hands are 64 vertices per arm; characters with gloves or long sleeves move none on the body
+    assert.equal(moveSkinUvs(meshes["head-mesh"], column), 220, file);
+    assert.ok([0, 128].includes(moveSkinUvs(meshes["body-mesh"], column)), file);
+    meshes["head-mesh"].uvs.forEach(([u, v], i) => {
+      const [u0, v0] = before[i];
+      if (u === u0) return assert.ok(!(Math.floor(u0 * 16) === column && Math.floor(v0 * 4) === 2), file);
+      // a moved vertex keeps its shading height one row up, in the painted cell (row 1, column 11)
+      assert.equal(Math.floor(u * 16), 11);
+      assert.ok(Math.abs(v - (v0 - 0.25)) < 1e-9);
+    });
+  }
 });
 
 test("an operator request that never answers ends as a timeout instead of hanging", async () => {
@@ -187,4 +243,38 @@ test("visitor input is normalised like the server and every field is checked", (
   const bad = validateVisitor({ student_id: "12ab", grade: "", name: "", gender: "" });
   assert.equal(bad.ok, false);
   assert.deepEqual(Object.keys(bad.errors).sort(), ["gender", "grade", "name", "student_id"]);
+});
+
+
+test("remote commands run the handler registered for their kind, and an unknown or failing one reports why", () => {
+  const registry = createRemoteCommandRegistry();
+  const seen = [];
+  const off = registry.register("assistant.ask", (args) => seen.push(args.text));
+  assert.deepEqual(registry.run({ kind: "assistant.ask", args: { text: "안녕" } }), { ok: true });
+  assert.deepEqual(seen, ["안녕"]);
+  assert.deepEqual(registry.run({ kind: "camera.preset", args: {} }), { ok: false, reason: "unhandled" });
+  registry.register("panel.tab", () => { throw new Error("no such tab"); });
+  assert.deepEqual(registry.run({ kind: "panel.tab", args: { tab: "x" } }), { ok: false, reason: "no such tab" });
+  off();
+  assert.equal(registry.run({ kind: "assistant.ask", args: {} }).reason, "unhandled");
+});
+
+test("the live connection hands each remote command over once", () => {
+  const commands = [];
+  createLiveConnection({ apiBase: "http://s", clientId: "v", EventSourceImpl: FakeEventSource, fetchImpl: async () => new Response(null), onCommand: (command) => commands.push(command.kind) });
+  const source = FakeEventSource.last;
+  const command = { command_id: "c1", kind: "assistant.open", args: {} };
+  source.emit("ui.command", command);
+  source.emit("ui.command", command);
+  source.emit("ui.command", { command_id: "c2", kind: "panel.tab", args: { tab: "energy" } });
+  assert.deepEqual(commands, ["assistant.open", "panel.tab"]);
+});
+
+test("the operator client sends remote commands with the operator key", async () => {
+  const calls = [];
+  const client = createOperatorClient({ apiBase: "http://s", operatorKey: "k", fetchImpl: async (url, init) => { calls.push({ url, ...init }); return json(200, { command_id: "c", viewers: 1 }); } });
+  await client.command("assistant.ask", { text: "날씨" });
+  assert.equal(calls[0].url, "http://s/live/command");
+  assert.equal(calls[0].headers["X-Operator-Key"], "k");
+  assert.deepEqual(JSON.parse(calls[0].body), { kind: "assistant.ask", args: { text: "날씨" } });
 });

@@ -1505,7 +1505,7 @@ export function CityModel({
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && pavilion && <PavilionStudent pavilion={pavilion} obscured={labelsHidden} onPointerUp={handleNearbyClick} />}
-      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <D4Walkway scene={scene} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <D4Walkway scene={scene} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
       {!editing && !labelsHidden && !presentation && (
         <CampusEvents scene={scene} anchors={anchorById} date={date} flyToFocus={point => flyToFocus(point, "event")} />

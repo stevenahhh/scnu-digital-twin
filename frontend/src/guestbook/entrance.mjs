@@ -1,11 +1,15 @@
 // 방명록 입장 연출의 경로와 시간표(5초). 좌표는 교통 시뮬레이션 좌표(m, x=동, z=북, D4 기준점이 원점)다.
-// 공과대학 3호관 정문(캠퍼스 모델의 ENT_D4_E1, entrances.json의 type main) 앞에서 문면에 수직으로 distance만큼 떨어진 곳에서
-// 출발해 문까지 걷고, 마지막 0.6초에 문 안으로 사라진다. 교통망의 POI_ENT_D4_MAIN은 건물 서쪽에 있어 지금 모델의 정문과 맞지 않는다.
+// 공과대학 3호관 실험동(남쪽 동)의 통로 쪽 면 중앙에서 면에 수직으로 distance만큼 떨어진 통로에서 출발해 면까지 걷고,
+// 마지막 0.6초에 건물 안으로 사라진다. 이 면은 교수동(북쪽 동) 입구 ENT_D4_E1(16.83, 19.62)이 바라보는 면이고, 두 동 사이 통로 위로는
+// 9 m 높이부터 연결동이 덮고 있다. 사용자 확인(2026-12-02): 입구는 교수동 문의 맞은편, 실험동 같은 면의 중앙이다.
 export const ENTRANCE_MS = 5000;
-// 정문 문짝 메시의 경계 상자 중심(시뮬레이션 좌표). 문면은 x 방향으로 놓여 있고 건물 바깥은 -z 쪽 광장이다(+z는 유리벽 안쪽).
-export const D4_DOOR = Object.freeze({ x: 16.83, z: 19.62 });
-// 걷는 방향만 정하는 점: 정문에서 문면에 수직으로 바깥(-z) 쪽.
-export const D4_APPROACH = Object.freeze({ x: 16.83, z: 0 });
+// 실험동 통로 쪽 면: data/building-forms.json BLD_D4 masses[0](6층 본체)의 (-11.67, 5.95)~(13.97, -0.9) 변(시뮬레이션 좌표, 길이 26.54 m).
+// 그 중점이 D4_DOOR다.
+export const D4_DOOR = Object.freeze({ x: 1.15, z: 2.53 });
+// 걷는 방향만 정하는 점: 문에서 면의 바깥(통로 쪽) 법선 (0.258, 0.966) 방향으로 10 m.
+export const D4_APPROACH = Object.freeze({ x: 3.73, z: 12.19 });
+// 카메라 자리: 통로 동쪽 입구 밖(연결동 바닥면 밖)의 눈높이. 통로 안을 들여다보며 걸어오는 방문객과 들어갈 면을 함께 잡는다.
+export const D4_SHOT = Object.freeze({ x: 22, z: 9 });
 export const WALK_DISTANCE_M = 11;
 const FADE_MS = 600;
 const WALK_MS = ENTRANCE_MS - FADE_MS;

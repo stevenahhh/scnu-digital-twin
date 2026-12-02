@@ -14,6 +14,7 @@ share building selection, detail panels, and D4 room data.
 frontend/
 ├── index.html                 # `/src/index.jsx` -> App (login, then AppMain or AppStudent)
 ├── index-vworld.html          # VWorld SDK -> `/src/index-vworld.jsx` (frozen)
+├── operator.html              # Operator dashboard, dev server only (`dev:operator`) -> `src/operator/app/`; no 3D
 ├── src/App.jsx                # Role routing; lazy-loads the screen for the session
 ├── src/AppMain.jsx            # Admin dashboard: every feature
 ├── src/student/AppStudent.jsx # Student screen: read-only, 건물 and 현황 tabs

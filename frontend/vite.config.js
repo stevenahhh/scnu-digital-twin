@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    // operator.html (the Mac operator dashboard) is dev-server only and is never a build input.
     rollupOptions: {
       input: mode === 'vworld'
         ? 'index-vworld.html'

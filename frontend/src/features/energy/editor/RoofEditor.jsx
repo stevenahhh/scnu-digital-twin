@@ -10,10 +10,12 @@ import { RoofEditorControls } from "./RoofEditorControls";
 import { RoofEditorScene } from "./RoofEditorScene";
 import {
   addArray,
+  clearArrays,
   createRoofEditorState,
   deleteSelectedArray,
   dismissInvalidPreview,
   moveSelectedArray,
+  placeNextArray,
   replaceScenarioArrays,
   selectArray,
   summarizeLayout,
@@ -32,6 +34,8 @@ const LEGEND_CLASS = [
 
 const DEFAULT_SCENARIO_ID = "D4-scenario-south-2x8";
 const initialStatus = { busy: false, kind: "idle", message: "" };
+// 자동 배치는 배열을 이 간격으로 하나씩 놓아 화면에서 채워지는 과정이 보이게 한다.
+const AUTO_PLACE_STEP_MS = 450;
 
 export function RoofEditor({
   buildingId = "D4",
@@ -40,6 +44,7 @@ export function RoofEditor({
   installationPlanClient,
   onPlanSaved,
   onBackToPlans,
+  autoPlaceKey = null,
 }) {
   const [editor, setEditor] = useState(() =>
     !installationPlanId && buildingId === "D4" && scenarioId === DEFAULT_SCENARIO_ID
@@ -113,6 +118,33 @@ export function RoofEditor({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  // 원격 명령(energy.rooftop auto)의 자동 배치: 불러오기가 끝난 뒤 배치를 비우고 규칙을 지키는 자리에 배열을 차례로 놓는다.
+  // 저장은 하지 않는다. 사용자가 `저장`을 누르기 전까지 서버의 계획은 그대로다.
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
+  const autoPlacedRef = useRef(null);
+  const loaded = Boolean(editor) && !status.busy;
+  useEffect(() => {
+    if (!autoPlaceKey || !loaded || autoPlacedRef.current === autoPlaceKey) return undefined;
+    autoPlacedRef.current = autoPlaceKey;
+    const apply = (next) => {
+      editorRef.current = next;
+      setEditor(next);
+    };
+    apply(clearArrays(editorRef.current));
+    setStatus({ busy: false, kind: "idle", message: "패널을 자동으로 배치하는 중입니다." });
+    const timer = window.setInterval(() => {
+      const next = placeNextArray(editorRef.current);
+      if (next) {
+        apply(next);
+        return;
+      }
+      window.clearInterval(timer);
+      setStatus({ busy: false, kind: "success", message: "자동 배치를 마쳤습니다. 저장하기 전에는 서버에 반영되지 않습니다." });
+    }, AUTO_PLACE_STEP_MS);
+    return () => window.clearInterval(timer);
+  }, [autoPlaceKey, loaded]);
 
   const save = async () => {
     if (!editor.canSave || editor.violations.length) return;
