@@ -1,5 +1,5 @@
 import { Float32BufferAttribute, Vector3 } from "three";
-import { SCENE_UNITS_PER_METRE } from "../geo/epsg5186.mjs";
+import { planarTileUv } from "../geo/groundTileUv.mjs";
 
 // Parcel meshes fill cutouts in the terrain. Keep their elevations and picking
 // geometry, and continue the library sidewalk across both former forecourts.
@@ -17,7 +17,7 @@ export function libraryPlazaLoader() {
       if (!sidewalk) return;
       const paving = sidewalk.material.clone();
       paving.color.setRGB(0.70, 0.70, 0.70);
-      const repeat = paving.userData.repeatM * SCENE_UNITS_PER_METRE;
+      const repeat = paving.userData.repeatM;
       scene.updateMatrixWorld(true);
       const point = new Vector3();
       for (const parcel of forecourts) {
@@ -27,8 +27,7 @@ export function libraryPlazaLoader() {
         const uv = new Float32Array(positions.count * 2);
         for (let i = 0; i < positions.count; i++) {
           point.fromBufferAttribute(positions, i).applyMatrix4(surface.matrixWorld);
-          uv[2*i] = point.x / repeat;
-          uv[2*i+1] = point.z / repeat;
+          uv.set(planarTileUv(point.x, point.z, repeat), 2 * i);
         }
         surface.geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
         surface.material = paving;
