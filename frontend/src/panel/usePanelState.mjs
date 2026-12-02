@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { browserStorage } from "../utils/browserStorage.mjs";
 
 // 패널 열림 상태. 데스크톱·태블릿은 열림/레일 두 가지, 폰은 바텀 시트 단계(peek·half·full)다.
 // 처음 방문하면 닫힌 레일로 시작해 장면이 먼저 보이고, 사용자가 직접 여닫은 것만 localStorage에 남긴다.
@@ -20,8 +21,6 @@ export function writeStoredPanelOpen(storage, open) {
     // 저장하지 못해도 이번 세션의 선택은 유지된다.
   }
 }
-
-const browserStorage = () => globalThis.localStorage ?? null;
 
 export function usePanelState(mode) {
   const [open, setOpen] = useState(() => readStoredPanelOpen(browserStorage()));

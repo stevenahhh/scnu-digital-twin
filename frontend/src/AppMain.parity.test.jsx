@@ -265,9 +265,9 @@ describe("Main and VWorld feature parity", () => {
     const fetchMock = stubFetch({ weather: rejectNetwork });
     render(<App />);
 
-    const message = await screen.findByText(WEATHER_NETWORK);
-    const strip = message.closest("div");
-    const retry = within(strip).getByRole("button", { name: "다시 시도" });
+    // The alert re-renders while the feed retries; find the message and its button in one pass so a re-render between
+    // the two lookups cannot leave a detached element (closest() would then be null).
+    const retry = await waitFor(() => within(screen.getByText(WEATHER_NETWORK).closest("div")).getByRole("button", { name: "다시 시도" }));
 
     const weatherCallsBefore = countCalls(fetchMock, "/environment/full");
     await user.click(retry);

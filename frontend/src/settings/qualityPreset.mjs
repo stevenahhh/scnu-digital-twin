@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { INTERACTION_DPR_FACTOR } from "../render/interactionDpr.mjs";
+import { browserStorage } from "../utils/browserStorage.mjs";
 
 // 3D 캠퍼스 렌더링 품질 단계.
 // - low: 지금까지의 렌더러 그대로(후처리 없음). 후처리 청크도 받지 않는다.
@@ -69,7 +70,7 @@ export function readGpuRenderer(gl) {
 // 저장을 못 해도 이번 세션의 선택은 유지된다. storage를 주지 않으면 브라우저의 localStorage를 이 보호 안에서 연다.
 function withStorage(storage, action, fallback) {
   try {
-    return action(storage ?? globalThis.localStorage);
+    return action(storage ?? browserStorage());
   } catch {
     return fallback;
   }
