@@ -11,6 +11,7 @@ import { CAMPUS_MODEL_URL, CAMPUS_MODEL_URLS } from "../campusModelAsset.mjs";
 import { CAMPUS_HEIGHTFIELD_URLS, loadHeightfield, sampleHeight } from "../terrain/heightfield.mjs";
 import { RestrictionOverlay } from "../restrictions/RestrictionOverlay";
 import { CampusRouteLayer } from "../navigation/CampusRouteLayer";
+import { GuestbookEntranceLayer } from "../guestbook/GuestbookEntranceLayer";
 import { RestrictionPreviewLayer } from "../restrictions/RestrictionPreviewLayer";
 
 export { CAMPUS_TRAFFIC_COORDINATE_CONFIG };
@@ -36,7 +37,7 @@ function modelCenterOf(scene, frameVersion) {
 }
 
 // contactShadows: blob shadows under agents (high tier). Agents never cast into the on-demand sun shadow maps.
-export function CampusTrafficSimulation({ contactShadows = false, restrictions = [], labelRegistry = null, labelsHidden = false } = {}) {
+export function CampusTrafficSimulation({ contactShadows = false, restrictions = [], labelRegistry = null, labelsHidden = false, controlsRef = null } = {}) {
   const { scene, asset } = useGLTF(CAMPUS_MODEL_URL, true, true, extendCampusLoader);
   const frameVersion = asset?.extras?.frameVersion;
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
@@ -103,6 +104,7 @@ export function CampusTrafficSimulation({ contactShadows = false, restrictions =
       modelCenter={modelCenter}
       labelsHidden={labelsHidden}
     />
+    <GuestbookEntranceLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} controlsRef={controlsRef} />
     <NetworkDebugLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} enabled={editorEnabled && showNetwork} />
     <RouteDigitizerLayer coordinateConfig={CAMPUS_TRAFFIC_COORDINATE_CONFIG} resolveHeight={resolveHeight} />
   </>;

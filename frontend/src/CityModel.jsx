@@ -23,6 +23,7 @@ import {
 import { isAnchorOccludedByTerrain } from "./utils/campusLabelVisibility.mjs";
 import { CAMERA_PRESETS, D4_CAMERA_OFFSET, focusViewFrom } from "./camera/cameraPresets.mjs";
 import { useFlyTo } from "./camera/useFlyTo.mjs";
+import { scriptedCamera } from "./camera/scriptedCamera.mjs";
 import { CampusEvents } from "./events/CampusEvents";
 import { frameDampingFactor, isCameraStepEvent } from "./camera/cameraCommands.mjs";
 import { CampusLabelLayer } from "./labels/CampusLabelLayer.jsx";
@@ -1064,9 +1065,9 @@ export function CityModel({
       }
     }
 
-    // 드래그가 움직인 카메라와 클릭 포커스 비행(focusFlightRef) 중에는 근접만으로 건물·D4를 열지 않는다. 비행이 지나가는
+    // 드래그가 움직인 카메라, 클릭 포커스 비행(focusFlightRef), 장면 연출(scriptedCamera) 중에는 근접만으로 건물·D4를 열지 않는다. 비행이 지나가는
     // 이웃 건물이 방금 클릭한 건물의 패널을 빼앗거나 D4 상세를 여는 일을 막는다. 상태는 계속 따라가서 이후 휠 줌은 그대로 동작한다.
-    const autoOpenBlocked = dragDriven || focusFlightRef.current;
+    const autoOpenBlocked = dragDriven || focusFlightRef.current || scriptedCamera.isActive();
     if ((onBuildingProximity || onD4Enter) && labelAnchors.length > 0) {
       let nearest = null;
       let nearestDistance = Infinity;
