@@ -39,6 +39,33 @@ SIMULATION_PROVIDER=internal
 WEATHER_API_URL=http://127.0.0.1:8000
 ```
 
+## 자동 시작과 전시 시나리오
+
+서버는 브라우저 연결 없이 스스로 실행됩니다. 앱이 뜨면(lifespan) `data/sample_scenario.json`의 `autostart`가 가리키는
+시나리오(`exhibition_calm`, 화면 이름 `전시 · 저위험`)로 시작합니다. 관리자가 일시정지하거나 초기화해도
+`SIMULATION_KEEPALIVE_SECONDS`(기본 60초, 최소 5초)가 지나면 시뮬레이션 루프가 다시 재개합니다. 초기화 뒤에는 마지막으로
+설정한 시나리오를 그대로 실행합니다. `SIMULATION_AUTOSTART=0`이면 자동 시작과 재개를 모두 끕니다(기존처럼
+클라이언트가 `POST /api/simulation/start`를 보낼 때만 실행). `GET /api/simulation/status`의 `autostart`와
+`scenario_label`에서 현재 설정을 확인합니다.
+
+`exhibition_calm`은 위험 이벤트가 드물게 나오도록 고른 값입니다. 임계값(`risk_config.json`)은 그대로
+두고 상충을 만드는 조건만 줄였습니다.
+
+| 값 | `normal` | `exhibition_calm` | 근거 |
+| --- | --- | --- | --- |
+| `counts` 자동차·보행자·킥보드 | 30·100·30 | 2·24·2 | 상충은 짝 수에 비례합니다. 남는 danger는 대부분 자동차가 끼는 짝이라 자동차를 가장 많이 줄였습니다. |
+| `speed_multiplier` | 1.0 | 0.6 | 목표 속도를 낮춰 접근 속도와 급제동을 줄입니다. |
+| `jaywalking_probability`, `probability_caps` | 0.01, 없음 | 0, 무단횡단·역주행 0 | 행동 프로파일의 확률(예: 학생 0.02)까지 0으로 누릅니다. |
+| `car.aggressive_ratio`, `scooter.aggressive_ratio` | 프로파일 가중치(0.15) | 0 | 공격적 프로파일(짧은 차간 거리, 낮은 양보)을 뽑지 않습니다. |
+
+측정(내부 엔진, dt 0.1초, 시뮬레이션 10분, 화면 토스트 대상인 danger 또는 COLLISION 이벤트 수):
+`normal`은 2분에 danger 181건(10분 환산 약 900건)이고 `exhibition_calm`은 seed 42에서 3건, seed 7에서 8건입니다.
+자동차 3대에서는 12~13건이었습니다. 이벤트가 0이 되지는 않으므로 사고 알림 기능은 계속 실제로 동작합니다.
+남는 danger는 대부분 차량과 보행자가 나란히 지나는 공유 도로(`shared_path`, 예: RD_028)에서 나옵니다. 보행자가
+멈춘 차량 앞에서 양보하도록 하는 방식은 시험해 보니 보행자와 차량이 서로 기다리며 이벤트가 오히려 수백 배로 늘어났습니다.
+대시보드는 danger와 COLLISION 이벤트만 토스트로 알리고, 4초 안에 오는 이벤트는 하나로 합칩니다
+(`frontend/src/simulation/utils/riskToastCore.mjs`). 모두 시뮬레이션 결과이며 실제 사고가 아닙니다.
+
 ## API
 
 - `GET /health`

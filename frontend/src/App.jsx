@@ -3,6 +3,7 @@ import { LoginScreen } from "./auth/LoginScreen.jsx";
 import { useSession } from "./auth/useSession.mjs";
 import { CampusLoadingVeil } from "./loading/CampusLoadingVeil.jsx";
 import { campusLoad } from "./loading/campusLoad.mjs";
+import { SimulationRiskToaster } from "./simulation/components/SimulationRiskToaster.jsx";
 import { GuestbookVisitorForm } from "./guestbook/GuestbookVisitorForm.jsx";
 import { operatorEnabled } from "./operator/operatorClient.mjs";
 
@@ -45,6 +46,7 @@ function Product() {
   return (
     <>
       {Screen && <Suspense fallback={null}><Screen /></Suspense>}
+      {Screen && <SimulationRiskToaster />}
       {/* 조작 대시보드가 연 방명록 작성 창은 공인 화면(조작 키가 없는 빌드)에만 띄운다. */}
       {Screen && !operatorEnabled && <GuestbookVisitorForm />}
       {!(ready && revealed) && <CampusLoadingVeil finish={ready} onDone={() => setRevealed(true)} />}

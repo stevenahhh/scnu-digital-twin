@@ -17,7 +17,7 @@ import { StatusBadge } from "../../ui/StatusBadge.jsx";
 import { RouteEditorPanel } from "./RouteEditorPanel";
 
 const SCENARIOS = [
-  ["normal", "일반"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
+  ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
   ["lunch_time", "점심 시간"], ["leaving_campus", "하교 시간"], ["jaywalking", "무단횡단"],
   ["scooter_speeding", "킥보드 과속"], ["scooter_wrong_way", "킥보드 역주행"],
   ["crosswalk_conflict", "횡단보도 상충"], ["rain", "우천"], ["night", "야간"],
@@ -220,8 +220,9 @@ function DeveloperTools({ snapshot }) {
 
 export function TrafficSafetyPanel() {
   const snapshot = useSimulationStore((state) => state);
-  const [scenario, setScenario] = useState("normal");
-  const [counts, setCounts] = useState({ car: 30, person: 100, scooter: 30 });
+  // 배포 서버가 스스로 시작하는 전시 시나리오(sample_scenario.json exhibition_calm)와 같은 값에서 시작한다.
+  const [scenario, setScenario] = useState("exhibition_calm");
+  const [counts, setCounts] = useState({ car: 2, person: 24, scooter: 2 });
   const [speed, setSpeed] = useState(1);
   const [eventsEnabled, setEventsEnabled] = useState(true);
   const [requestError, setRequestError] = useState(null);

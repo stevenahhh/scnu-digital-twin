@@ -18,6 +18,10 @@ class ScenarioManager:
             raise DataValidationError("scenario 설정에 scenarios 객체가 필요합니다.")
         self._scenarios: Dict[str, Dict] = scenarios
         self.default = payload.get("default", next(iter(scenarios)))
+        # The scenario the API server starts by itself (main.py); None leaves the server stopped until a client starts it.
+        self.autostart = payload.get("autostart")
+        if self.autostart is not None and self.autostart not in scenarios:
+            raise DataValidationError(f"autostart 시나리오가 scenarios에 없습니다: {self.autostart}")
 
     def names(self) -> List[str]:
         return list(self._scenarios)
