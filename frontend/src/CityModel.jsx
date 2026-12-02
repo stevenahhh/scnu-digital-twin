@@ -125,7 +125,7 @@ const LAMP_POOL_DEPTH_BIAS = 0.5;
 // 야외 시설물(Furniture*, 생성기 stages/furniture.mjs): 벽·관람석·구령대·쉘터·퍼걸러·벤치 등을 재질마다 하나로 합친 메시다.
 // 삼각형이 캠퍼스 전체에 퍼져 있어 포인터가 움직일 때마다 검사하지 않도록 클릭 판정에서 뺀다. 반투명 유리·그물
 // (Furniture_Glass)은 그림자를 드리우지 않는다. 위치는 항공사진 조사값이고 모양·높이는 VR 투어를 보고 정한 추정값이다.
-const FURNITURE_MATERIAL_PATTERN = /^Furniture/;
+const isNearbyElement = mesh => /^(Tree_|Furniture)/.test(mesh.material?.name ?? "");
 const FURNITURE_GLASS_MATERIAL_NAME = "Furniture_Glass";
 // 환경(하늘) 반사는 빛날 수 있는 재질에만: 건물 유리를 품은 재질(정면 아틀라스·앞면 키트·반투명 유리)과 연못 물(lighting/water.mjs).
 // 그 밖(지면·지붕·수관·시설물)은 환경맵의 반사(specular) 항만 끄고 확산(diffuse) 하늘빛은 그대로 받아 조명 균형이 바뀌지 않는다.
@@ -650,7 +650,6 @@ export function CityModel({
 
       const isRoadMarking = child.material?.name === ROAD_MARKING_MATERIAL_NAME;
       const isGroundLayer = GROUND_LAYER_PATTERN.test(child.material?.name ?? "");
-      const isFurniture = FURNITURE_MATERIAL_PATTERN.test(child.material?.name ?? "");
       const isKerb = child.material?.name === KERB_MATERIAL_NAME;
       if (BVH_MESH_PATTERN.test(child.name) && !child.geometry.boundsTree) {
         child.geometry.boundsTree = new MeshBVH(child.geometry, { indirect: true });
@@ -668,7 +667,7 @@ export function CityModel({
       if (isNonCaster) nonCasterNames.push(child.name);
       child.receiveShadow = !(NON_RECEIVER_PARENT_PATTERN.test(child.parent?.name ?? "") || NON_RECEIVER_PARENT_PATTERN.test(child.name));
       child.material = child.material.clone();
-      if (isFurniture || isKerb || isBuildingModelNode(child) || isBuildingModelNode(child.parent)) skipPointer(child);
+      if (isKerb || isBuildingModelNode(child) || isBuildingModelNode(child.parent)) skipPointer(child);
       // 연못 물(Furniture_Water): 하늘 환경맵을 비추고, 내려다보면 비치고 비스듬히 보면 거의 불투명(프레넬)
       if (child.material.name === WATER_MATERIAL_NAME) {
         child.material.onBeforeCompile = (shader) => patchWaterFresnel(shader);
@@ -1273,14 +1272,17 @@ export function CityModel({
   });
 
   // 고른 건물·묶음 쪽으로 800ms 비행한다. 지금 카메라가 있는 방위에서 D4 시점과 같은 거리로 다가간다.
-  const flyToFocus = (point) => {
-    const view = focusViewFrom({ position: camera.position.toArray() }, point.toArray(), D4_CAMERA_OFFSET);
-    focusFlightRef.current = true;
-    const flown = flyFocus({ id: "focus", ...view }, {
+  const flyToFocus = (point, kind = "building") => {
+    const target = point.toArray();
+    const controls = controlsRef?.current;
+    const view = kind === "nearby" && controls
+      ? { target, position: camera.position.clone().sub(controls.target).multiplyScalar(.85).add(point).toArray() }
+      : focusViewFrom({ position: camera.position.toArray() }, target, D4_CAMERA_OFFSET);
+    const flown = flyFocus({ id: "focus", buildingFocus: kind === "building", ...view }, {
       onFinish: () => { focusFlightRef.current = false; },
       onCancel: () => { focusFlightRef.current = false; },
     });
-    if (!flown) focusFlightRef.current = false;
+    focusFlightRef.current = flown && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   };
 
   // R3F는 pointerup에 delta를 계산하지 않는다(항상 0). 클릭 여부는 pointerGuard가 누른 위치·시간으로 판단한다.
@@ -1289,7 +1291,10 @@ export function CityModel({
     if (editing) return;
     const root = getSelectableRoot(e.object);
     const meta = getSelectableMeta(root);
-    if (!meta) return;
+    if (!meta) {
+      if (isNearbyElement(e.object)) handleNearbyClick(e);
+      return;
+    }
 
     e.stopPropagation();
     if (!pointerGuard.acceptClick({ pointerId: e.pointerId, origin: "canvas" })) return;
@@ -1318,6 +1323,14 @@ export function CityModel({
           estimate: estimateOf(meta),
         },
       });
+    }
+  };
+
+  const handleNearbyClick = (e) => {
+    if (editing) return;
+    e.stopPropagation();
+    if (pointerGuard.acceptClick({ pointerId: e.pointerId, origin: "canvas" })) {
+      flyToFocus(e.point, "nearby");
     }
   };
 
@@ -1353,6 +1366,8 @@ export function CityModel({
   // 키보드(Enter/Space)로 누른 라벨은 detail이 0이다.
   const handleLabelClick = (anchor, event) => {
     if (!pointerGuard.acceptClick({ origin: "label", keyboard: event.detail === 0 })) return;
+    const [x,y,z] = anchor.position;
+    flyToFocus(new THREE.Vector3(x - center.x, y - 6, z - center.z));
     if (onSelect) {
       onSelect(anchor.name, 1200, anchor.position, anchor.elementId);
     }
@@ -1377,7 +1392,7 @@ export function CityModel({
     if (members.length === 0) return;
     const sum = members.reduce((acc, anchor) => acc.add(new THREE.Vector3(...anchor.position)), new THREE.Vector3());
     sum.divideScalar(members.length);
-    flyToFocus(new THREE.Vector3(sum.x - center.x, sum.y - 6, sum.z - center.z));
+    flyToFocus(new THREE.Vector3(sum.x - center.x, sum.y - 6, sum.z - center.z), "cluster");
   };
 
   // 라벨 층 콜백은 한 번만 만들고 최신 핸들러를 ref로 부른다(층의 노드 풀이 콜백 때문에 다시 그려지지 않게).
@@ -1448,7 +1463,7 @@ export function CityModel({
           onPointerOut={handlePointerOut}
         />
         {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
-      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} onPointerUp={handleNearbyClick} />}
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <MedPromo obscured={labelsHidden} />}
       </group>
       <ModelEditorScene scene={scene} controlsRef={controlsRef} />
