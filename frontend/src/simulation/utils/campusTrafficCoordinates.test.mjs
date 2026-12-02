@@ -70,8 +70,11 @@ test("Frame v2: D4_ANCHOR projects onto the traffic origin and the BLD_D4 label 
   assert.ok(Math.abs(gisD4[1] - anchor[1] - D4_LABEL_OFFSET_V2.z) < 1e-3, "D4_LABEL_OFFSET_V2.z");
   const center = campusModelCenter([gisD4[0], 0, gisD4[1]], { frameVersion: 2 });
   const { origin } = CAMPUS_TRAFFIC_COORDINATE_CONFIG;
-  assert.ok(Math.hypot(anchor[0] - center.x - origin.x, anchor[1] - center.z - origin.z) < 2e-3, "D4_ANCHOR off the origin");
-  assert.ok(Math.hypot(gisD4[0] - center.x - D4_LABEL_TARGET.x, gisD4[1] - center.z - D4_LABEL_TARGET.z) < 1e-9, "label target");
+  assert.ok(Math.hypot(anchor[0] - center.x - origin.x, anchor[1] - center.z - origin.z) < 1e-9, "D4_ANCHOR off the origin");
+  // The label offset is a millimetre-rounded copy of the surveyed footprint offset.
+  assert.ok(Math.hypot(gisD4[0] - center.x - D4_LABEL_TARGET.x, gisD4[1] - center.z - D4_LABEL_TARGET.z) < 1e-3, "surveyed label target");
+  const editedD4 = [46.185704, 46.87, -266.596901];
+  assert.deepEqual(campusModelCenter(editedD4, { frameVersion: 2 }), center, "edited roof geometry cannot shift the parking paint");
   // v1 assets (no frameVersion) keep the old rule: the BLD_D4 label lands on the origin.
   const v1 = campusModelCenter([10, 0, 20]);
   assert.deepEqual(v1, { x: 10 - origin.x, z: 20 - origin.z });
