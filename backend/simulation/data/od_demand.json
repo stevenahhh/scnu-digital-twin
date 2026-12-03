@@ -3,7 +3,7 @@
     "status": "demonstration demand; calibrate with campus counts/timetables",
     "simulation_clock_start_hour": 8,
     "simulation_seconds_per_day": 86400,
-    "coverage_mix": {"car": 0.6, "person": 0.72, "scooter": 0.72},
+    "coverage_mix": {"car": 1.0, "person": 0.72, "scooter": 0.72},
     "route_diversity": {
       "random_cost_range": [0.96, 1.04],
       "usage_penalty_per_trip": 0.04,
