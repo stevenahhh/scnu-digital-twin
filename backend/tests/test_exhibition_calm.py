@@ -1,7 +1,10 @@
 import json
+import os
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from common.campus_auth import authenticate, issue_token
 from simulation import main
 from simulation.simulation_engine import DATA_DIR, SimulationEngine
 
@@ -73,6 +76,43 @@ def test_keep_alive_resumes_a_paused_server_after_the_idle_window(monkeypatch):
     assert engine.status == "paused"
     assert main._keep_alive(130.0, idle_since) is None
     assert engine.status == "running"
+
+
+def _admin() -> dict[str, str]:
+    return {"Authorization": f"Bearer {issue_token(authenticate('admin', '12341234'))['token']}"}
+
+
+def test_snapshot_reports_the_running_scenario_and_its_counts():
+    engine = SimulationEngine(seed=7)
+    engine.configure("rush_hour", {"car": 12})
+    snapshot = engine.snapshot()
+    assert snapshot["scenario"] == "rush_hour"
+    assert snapshot["configured_counts"] == {"car": 12, "person": 140, "scooter": 40}
+
+
+def test_a_restart_resumes_the_scenario_an_admin_last_configured():
+    with TestClient(main.app) as client:
+        response = client.post("/api/simulation/scenario", json={"scenario": "rush_hour", "counts": {"car": 30, "person": 140, "scooter": 40}}, headers=_admin())
+        assert response.status_code == 200
+    saved = json.loads(Path(os.environ["SIMULATION_STATE_FILE"]).read_text(encoding="utf-8"))
+    assert saved["scenario"] == "rush_hour"
+
+    main._engine().configure("exhibition_calm")
+    with TestClient(main.app) as client:
+        status = client.get("/api/simulation/status").json()
+    engine = main._engine()
+    assert status["status"] == "running"
+    assert status["scenario"] == "rush_hour"
+    assert engine.base_counts == {"car": 30, "person": 140, "scooter": 40}
+
+
+def test_an_unreadable_or_unknown_saved_scenario_falls_back_to_autostart():
+    state = Path(os.environ["SIMULATION_STATE_FILE"])
+    for content in ("{not json", json.dumps({"scenario": "no_such_scenario", "counts": {"car": 1}})):
+        state.write_text(content, encoding="utf-8")
+        main._engine().configure("rush_hour")
+        with TestClient(main.app) as client:
+            assert client.get("/api/simulation/status").json()["scenario"] == "exhibition_calm"
 
 
 def test_keep_alive_restarts_a_stopped_server_and_respects_the_off_switch(monkeypatch):

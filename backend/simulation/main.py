@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import sys
@@ -42,6 +43,7 @@ runtime_status = "stopped"
 runtime_time = 0.0
 runtime_speed = 1.0
 DATA_DIR = Path(__file__).resolve().parent / "data"
+logger = logging.getLogger(__name__)
 
 
 def _engine():
@@ -83,13 +85,55 @@ def _keepalive_seconds() -> float:
     return max(5.0, float(os.getenv("SIMULATION_KEEPALIVE_SECONDS", "60")))
 
 
+def _state_file() -> Optional[Path]:
+    value = os.getenv("SIMULATION_STATE_FILE")
+    if value is None:
+        return DATA_DIR / "runtime-scenario.json"
+    return Path(value) if value.strip() else None
+
+
+def _remember_scenario(engine) -> None:
+    path = _state_file()
+    if not path:
+        return
+    state = {
+        "scenario": engine.scenario_name,
+        "counts": dict(engine.base_counts),
+        "risk_events_enabled": bool(engine.scenario.get("risk_events_enabled", True)),
+    }
+    try:
+        path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    except OSError as exc:
+        logger.warning("simulation scenario state not saved to %s: %s", path, exc)
+
+
+def _remembered_scenario(engine) -> Optional[Dict]:
+    path = _state_file()
+    if not path or not path.exists():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        counts = {key: int(value) for key, value in state["counts"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("simulation scenario state in %s ignored: %s", path, exc)
+        return None
+    if state.get("scenario") not in engine.scenarios.names():
+        return None
+    return {"scenario": state["scenario"], "counts": counts, "risk_events_enabled": state.get("risk_events_enabled")}
+
+
 def _autostart() -> None:
-    """Start the scenario named by `autostart` in sample_scenario.json, so the server runs with no browser attached."""
+    """Start the scenario an admin last configured (else `autostart` in sample_scenario.json), so a restart keeps it."""
     global runtime_status
     engine = _engine()
     if not _autostart_enabled() or not engine or not engine.scenarios.autostart:
         return
-    engine.start(scenario_name=engine.scenarios.autostart)
+    remembered = _remembered_scenario(engine)
+    if remembered:
+        engine.configure(remembered["scenario"], remembered["counts"], remembered["risk_events_enabled"])
+        engine.start()
+    else:
+        engine.start(scenario_name=engine.scenarios.autostart)
     runtime_status = "running"
 
 
@@ -236,6 +280,8 @@ async def simulation_start(request: Optional[StartRequest] = None):
             engine.start(counts=counts, scenario_name=request.scenario)
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if counts or request.scenario:
+            _remember_scenario(engine)
     else:
         await provider.start()
     runtime_status = "running"
@@ -293,6 +339,7 @@ async def simulation_scenario(request: ScenarioRequest):
         )
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _remember_scenario(engine)
     return await simulation_status()
 
 
