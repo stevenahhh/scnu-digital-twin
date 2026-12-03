@@ -103,6 +103,9 @@ class SimulationEngine:
         self.paths: Dict[str, GraphPath] = {}
         self.entity_counters = {"car": 0, "person": 0, "scooter": 0}
         self.base_counts = {"car": 0, "person": 0, "scooter": 0}
+        self._risk_elapsed = math.inf
+        # Set by the API server from the scenario file's "fixed": every scenario name then runs these settings.
+        self.pinned_scenario: Optional[str] = None
         self.pending_spawns: List[Dict] = []
         self.last_step_events: List[Dict] = []
         self.weather = {"rain": False, "wind_speed": 0.0, "night": False, "source": "default"}
@@ -121,8 +124,9 @@ class SimulationEngine:
         return [dict(light) for light in lights]
 
     def configure(self, scenario_name: str, counts: Optional[Dict] = None, risk_events_enabled: Optional[bool] = None) -> None:
-        scenario = self.scenarios.get(scenario_name)
-        if counts:
+        self.scenarios.get(scenario_name)
+        scenario = self.scenarios.get(self.pinned_scenario or scenario_name)
+        if counts and not self.pinned_scenario:
             scenario["counts"].update({key: int(value) for key, value in counts.items()})
         if risk_events_enabled is not None:
             scenario["risk_events_enabled"] = bool(risk_events_enabled)
@@ -460,11 +464,17 @@ class SimulationEngine:
 
         self._update_predictions([entity for entity in moving if entity.get("active")])
         self.conflict_areas.update(self.entities.values(), self.simulation_time)
-        self.last_step_events = self.risk_engine.evaluate(
-            (entity for entity in self.entities.values() if entity.get("visible")),
-            self.simulation_time,
-            enabled=bool(self.scenario.get("risk_events_enabled", True)),
-        )
+        # Pairwise risk checks cost most of a step with hundreds of agents; a scenario may space them out.
+        self._risk_elapsed += dt
+        if self._risk_elapsed >= float(self.scenario.get("risk_eval_interval_s", 0.0)):
+            self._risk_elapsed = 0.0
+            self.last_step_events = self.risk_engine.evaluate(
+                (entity for entity in self.entities.values() if entity.get("visible")),
+                self.simulation_time,
+                enabled=bool(self.scenario.get("risk_events_enabled", True)),
+            )
+        else:
+            self.last_step_events = []
         self.statistics_manager.record_events(self.last_step_events, self.entities, dt, self.simulation_time)
         for entity_id in despawned:
             self.entities.pop(entity_id, None)

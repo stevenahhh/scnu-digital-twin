@@ -22,6 +22,10 @@ class ScenarioManager:
         self.autostart = payload.get("autostart")
         if self.autostart is not None and self.autostart not in scenarios:
             raise DataValidationError(f"autostart 시나리오가 scenarios에 없습니다: {self.autostart}")
+        # While "fixed" is set, the API server's engine runs this scenario's settings whichever scenario is selected.
+        self.fixed = payload.get("fixed")
+        if self.fixed is not None and self.fixed not in scenarios:
+            raise DataValidationError(f"fixed 시나리오가 scenarios에 없습니다: {self.fixed}")
 
     def names(self) -> List[str]:
         return list(self._scenarios)

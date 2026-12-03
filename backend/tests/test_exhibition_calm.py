@@ -11,6 +11,7 @@ from simulation.simulation_engine import DATA_DIR, SimulationEngine
 
 SCENARIOS = json.loads((DATA_DIR / "sample_scenario.json").read_text(encoding="utf-8"))
 CALM = SCENARIOS["scenarios"]["exhibition_calm"]
+FIXED = SCENARIOS["scenarios"]["exhibition_fixed"]
 NORMAL = SCENARIOS["scenarios"]["normal"]
 
 
@@ -24,9 +25,11 @@ def _event_count(engine: SimulationEngine, scenario: str, seconds: float) -> int
     return count
 
 
-def test_server_autostarts_the_calm_scenario():
-    assert SCENARIOS["autostart"] == "exhibition_calm"
-    assert CALM["risk_events_enabled"] is True
+def test_server_autostarts_and_pins_the_fixed_exhibition_scenario():
+    # Owner decision (2026-12-03): 200 cars, 300 people, 35 scooters for every scenario choice, for the time being.
+    assert SCENARIOS["autostart"] == SCENARIOS["fixed"] == "exhibition_fixed"
+    assert FIXED["counts"] == {"car": 200, "person": 300, "scooter": 35}
+    assert FIXED["risk_events_enabled"] is True
 
 
 def test_calm_scenario_lowers_every_risk_knob_against_normal():
@@ -61,8 +64,8 @@ def test_api_runs_the_calm_scenario_with_no_client_starting_it():
     with TestClient(main.app) as client:
         status = client.get("/api/simulation/status").json()
     assert status["status"] == "running"
-    assert status["scenario"] == "exhibition_calm"
-    assert status["autostart"] == {"enabled": True, "scenario": "exhibition_calm", "keepalive_seconds": 60.0}
+    assert status["scenario"] == "exhibition_fixed"
+    assert status["autostart"] == {"enabled": True, "scenario": "exhibition_fixed", "keepalive_seconds": 60.0}
 
 
 def test_keep_alive_resumes_a_paused_server_after_the_idle_window(monkeypatch):
@@ -103,7 +106,7 @@ def test_a_restart_resumes_the_scenario_an_admin_last_configured():
     engine = main._engine()
     assert status["status"] == "running"
     assert status["scenario"] == "rush_hour"
-    assert engine.base_counts == {"car": 30, "person": 140, "scooter": 40}
+    assert engine.base_counts == FIXED["counts"]
 
 
 def test_an_unreadable_or_unknown_saved_scenario_falls_back_to_autostart():
@@ -112,7 +115,7 @@ def test_an_unreadable_or_unknown_saved_scenario_falls_back_to_autostart():
         state.write_text(content, encoding="utf-8")
         main._engine().configure("rush_hour")
         with TestClient(main.app) as client:
-            assert client.get("/api/simulation/status").json()["scenario"] == "exhibition_calm"
+            assert client.get("/api/simulation/status").json()["scenario"] == "exhibition_fixed"
 
 
 def test_keep_alive_restarts_a_stopped_server_and_respects_the_off_switch(monkeypatch):
