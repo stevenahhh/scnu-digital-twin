@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { INTERACTION_DPR_FACTOR } from "../render/interactionDpr.mjs";
 import { browserStorage } from "../utils/browserStorage.mjs";
 
 // 3D 캠퍼스 렌더링 품질 단계.
@@ -39,11 +38,10 @@ export const QUALITY_RENDERER = Object.freeze({
   high: Object.freeze({ maxDpr: 2, shadowMapSizes: Object.freeze([2048, 2048, 4096]) }),
 });
 
-// useInteractionDpr의 dpr(평소 [min, max], 조작 중에는 기준 비율 x factor인 숫자)에 단계 상한을 씌운다.
-// 조작 중 값은 기준 비율을 되살려 상한으로 자른 뒤 다시 factor를 곱하므로, 상한 1에서도 드래그하면 0.75로 내려간다.
-export function capCanvasDpr(dpr, maxDpr) {
-  if (Array.isArray(dpr)) return [Math.min(dpr[0], maxDpr), Math.min(dpr[1], maxDpr)];
-  return Math.min(dpr / INTERACTION_DPR_FACTOR, maxDpr) * INTERACTION_DPR_FACTOR;
+// Canvas의 [min, max] 픽셀 비율에 단계 상한을 씌운다. 카메라를 움직이는 동안에도 이 값을 그대로 쓴다.
+export const CANVAS_DPR = [1, 2];
+export function capCanvasDpr(maxDpr) {
+  return [Math.min(CANVAS_DPR[0], maxDpr), Math.min(CANVAS_DPR[1], maxDpr)];
 }
 
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render/i;

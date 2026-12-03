@@ -84,7 +84,6 @@ export const CampusCanvas = forwardRef(function CampusCanvas(
             onBuildingProximity={flow.handleBuildingProximity}
             onD4Enter={flow.handleD4Enter}
             onOrbitStart={camera.handleOrbitStart}
-            onOrbitEnd={camera.handleOrbitEnd}
             onLoadingChange={scene.onLoadingChange}
             attempt={scene.attempt}
             presentation={scene.presentation}

@@ -3,12 +3,11 @@ import { CAMERA_PRESETS, CLUSTER_OFFSET, D4_CAMERA_OFFSET, OVERVIEW_PRESET_ID } 
 
 const OVERVIEW_PRESET = CAMERA_PRESETS.find((preset) => preset.id === OVERVIEW_PRESET_ID);
 import { isFlyToEvent, useFlyTo } from "./useFlyTo.mjs";
-import { isCameraStepEvent } from "./cameraCommands.mjs";
 import { useCameraTour } from "./useCameraTour.mjs";
 
 // Main 3D 캠퍼스의 시점 버튼·투어·궤도 조작. 눌린 시점(activePresetId)은 사용자가 직접 궤도 조작을 시작하면 지운다.
 // activePresetRef는 "카메라가 시점 버튼으로 간 자리에 있는가"를 렌더 없이 읽어야 하는 근접 판정용이다.
-export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEnd }) {
+export function useCampusCamera({ controlsRef, getScene }) {
   const [activePresetId, setActivePresetId] = useState(OVERVIEW_PRESET_ID);
   const activePresetRef = useRef(activePresetId);
   const [catGroup, setCatGroup] = useState(null);
@@ -69,24 +68,20 @@ export function useCampusCamera({ controlsRef, getScene, onOrbitStart, onOrbitEn
   // 처음 시점(카메라 단추·H 키): 전체 시점으로 돌아간다.
   const goHome = useCallback(() => selectPreset(OVERVIEW_PRESET), [selectPreset]);
 
-  // 시점 비행이 보낸 start는 사용자 조작이 아니므로 투어와 눌린 표시를 그대로 둔다. 단추·키 한 단계 이동은 해상도를 낮추지 않는다
-  // (연속 제스처와 비행만 낮춘다). 카메라가 시점에서 벗어나므로 눌린 표시와 투어는 풀린다.
+  // 시점 비행이 보낸 start는 사용자 조작이 아니므로 투어와 눌린 표시를 그대로 둔다. 그 밖의 조작은 카메라가 시점에서
+  // 벗어나므로 눌린 표시와 투어를 푼다.
   const handleOrbitStart = useCallback((event) => {
-    if (!isCameraStepEvent(event)) onOrbitStart(event);
     if (isFlyToEvent(event)) {
       setActivePresetId(id => event.drone || id?.startsWith("cat:") ? null : id);
       return;
     }
     stopTour();
     setActivePresetId(null);
-  }, [onOrbitStart, stopTour]);
-  const handleOrbitEnd = useCallback((event) => {
-    if (!isCameraStepEvent(event)) onOrbitEnd();
-  }, [onOrbitEnd]);
+  }, [stopTour]);
 
   return {
     setCatGroup, visitNextCat: catGroup ? visitNextCat : null,
     controlsRef, activePresetId, activePresetRef, selectPreset, goHome, flyToBuilding, flyToBuildings, flyToView, touring, toggleTour, stopTour,
-    handleOrbitStart, handleOrbitEnd,
+    handleOrbitStart,
   };
 }

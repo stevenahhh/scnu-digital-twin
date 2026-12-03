@@ -3,7 +3,6 @@ import { getClearColor } from "../lighting/atmosphere.mjs";
 import { CampusCanvas } from "../render/CampusCanvas";
 import { clearCampusModel } from "../render/CampusScene";
 import { useCampusRendering } from "../render/useCampusRendering.mjs";
-import { useInteractionDpr } from "../render/interactionDpr.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS } from "../settings/qualityPreset.mjs";
 import { useCampusDrone } from "../camera/useCampusDrone.mjs";
 import { useCampusCamera } from "../camera/useCampusCamera.mjs";
@@ -93,12 +92,9 @@ export default function AppStudent() {
   const popup = usePopupData();
   const canvasStateRef = useRef(null);
   const getScene = useCallback(() => canvasStateRef.current?.scene ?? null, []);
-  const interactionDpr = useInteractionDpr();
   const camera = useCampusCamera({
     controlsRef: orbitControlsRef,
     getScene,
-    onOrbitStart: interactionDpr.onStart,
-    onOrbitEnd: interactionDpr.onEnd,
   });
   const flow = useMainBuildingFlow({
     selection,
@@ -121,7 +117,6 @@ export default function AppStudent() {
   });
   const rendering = useCampusRendering({
     canvasStateRef,
-    interactionDpr,
     modalOpen: false,
     selectionKey: `${selection.selectedId}|${clock.sunState.visible}|${isSceneLoading}`,
     panelKey: `${panelState.open}|${panelState.detent}|${activeTab}|${flow.buildingViewMode}`,
