@@ -7,6 +7,8 @@ import { D4_SCENE as C, SELECTION_HEX } from "../ui/sceneTokens.mjs";
 import { Block, D4FloorShell } from "./D4FloorShell";
 import { d4FloorPlan } from "./d4FloorPlan.mjs";
 import { D4FloorFurniture } from "./D4FloorFurniture";
+import { D4Lectures } from "./D4Lectures";
+import { isChristmas } from "../events/christmasDate.mjs";
 import { isImagineerFloor } from "../events/imagineerExhibition.mjs";
 
 const GraduationShow = lazy(() => import("./D4GraduationShow").then(module => ({ default: module.D4GraduationShow })));
@@ -88,6 +90,7 @@ export function D4RoomGridScene({ wingId, floor, sceneDate, rooms, roomUsageById
             shadow-camera-top={10} shadow-camera-bottom={-10} shadow-normalBias={.015} />
           <D4FloorShell plan={plan} />
           <D4FloorFurniture cells={plan.cells} />
+          {wingId === "right" && <D4Lectures cells={plan.cells} santa={isChristmas(sceneDate)} />}
           {exhibition && <Suspense fallback={null}><GraduationShow /></Suspense>}
           {plan.cells.map(cell => <RoomCell key={cell.room.id} cell={cell} selected={cell.room.id === selectedRoomId}
             inUse={roomUsageById?.get(cell.room.id)} onSelect={onSelectRoom} />)}
