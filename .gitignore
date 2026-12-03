@@ -50,6 +50,7 @@ weather/data/*.sqlite3
 weather/data/*.sqlite3-*
 weather/data/weather-cache.json
 weather/data/model-edits.json
+backend/simulation/data/runtime-scenario.json
 dist-vworld/
 dist-solar/
 dist-paper/

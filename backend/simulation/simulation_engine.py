@@ -601,6 +601,8 @@ class SimulationEngine:
             "type": "simulation_update",
             "simulation_time": round(self.simulation_time, 2),
             "status": self.status,
+            "scenario": self.scenario_name,
+            "configured_counts": dict(self.base_counts),
             "entities": self.entity_list(),
             "risk_events": self.last_step_events,
             "statistics": self.statistics(),

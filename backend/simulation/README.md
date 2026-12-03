@@ -48,6 +48,12 @@ WEATHER_API_URL=http://127.0.0.1:8000
 클라이언트가 `POST /api/simulation/start`를 보낼 때만 실행). `GET /api/simulation/status`의 `autostart`와
 `scenario_label`에서 현재 설정을 확인합니다.
 
+관리자가 `POST /api/simulation/scenario`나 시나리오를 지정한 `POST /api/simulation/start`로 바꾼 시나리오와 수량은
+`data/runtime-scenario.json`(git 추적 제외)에 저장됩니다. 서버가 재시작되면(예: 배포 VM이 dev를 받아 다시 띄울 때)
+`autostart` 대신 이 시나리오로 시작하므로 `exhibition_calm`으로 돌아가지 않습니다. `SIMULATION_STATE_FILE`로 경로를 바꾸고,
+빈 값이면 저장하지 않습니다. 파일을 읽지 못하거나 없는 시나리오를 가리키면 `autostart`로 시작합니다.
+웹소켓 스냅숏에도 `scenario`와 `configured_counts`가 들어 있어 관리자 패널이 실행 중인 설정을 그대로 표시합니다.
+
 `exhibition_calm`은 위험 이벤트가 드물게 나오도록 고른 값입니다. 임계값(`risk_config.json`)은 그대로
 두고 상충을 만드는 조건만 줄였습니다.
 
