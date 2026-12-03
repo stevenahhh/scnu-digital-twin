@@ -10,6 +10,7 @@ const origin = [54.5, -264.2];
 const angle = Math.atan2(0.254, 0.967);
 const sin = Math.sin(angle), cos = Math.cos(angle);
 const point = (along, across) => [origin[0]+along*sin+across*cos, origin[1]-along*cos+across*sin];
+export { point as d4WalkwayPoint };
 export function onD4Pavement(x,z) {
   const along=(x-origin[0])*sin-(z-origin[1])*cos;
   const across=(x-origin[0])*cos+(z-origin[1])*sin;
