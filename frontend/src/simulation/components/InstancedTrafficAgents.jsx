@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { simulationHeadingToThree, simulationToThree } from "../utils/coordinateTransform";
 import { agentMatrix, agentModelScale, createAgentParts, instanceCapacity, personBob, riskRingColor } from "../utils/agentInstances.mjs";
+import { createAgentMotion } from "../utils/agentMotion.mjs";
 import { contactShadowResources, contactShadowSize } from "./ContactShadow";
 import { SELECTION_HEX } from "../../ui/sceneTokens.mjs";
 
@@ -33,9 +34,9 @@ function createInstanced(geometry, material, capacity) {
   return mesh;
 }
 
-export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeight, selectedAgentId, onSelect, contactShadows = false }) {
+export function InstancedTrafficAgents({ entityMap, coordinateConfig, resolveHeight, selectedAgentId, onSelect, contactShadows = false }) {
   const parts = useMemo(() => createAgentParts(), []);
-  const capacity = instanceCapacity(entities.length);
+  const capacity = instanceCapacity(entityMap.size);
   const meshes = useMemo(() => {
     const byType = Object.fromEntries(TYPES.map((type) => [type, parts[type].map((part) => ({
       part, mesh: createInstanced(part.geometry, createMaterial(part.material), capacity),
@@ -72,13 +73,14 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
   }, [parts, selectedRing]);
 
   const hitIds = useRef([]);
-  const entitiesRef = useRef(entities);
-  entitiesRef.current = entities;
+  // 서버 틱(운영에서 0.5~1.5초 간격) 사이를 프레임마다 보간한다. 같은 스냅숏이면 스토어가 Map 참조를 그대로 둔다.
+  const motion = useMemo(() => createAgentMotion(), []);
+  useEffect(() => motion.push(entityMap, performance.now()), [motion, entityMap]);
   const selectedRef = useRef(selectedAgentId);
   selectedRef.current = selectedAgentId;
 
   useFrame(({ clock }) => {
-    const list = entitiesRef.current;
+    const list = motion.sample(performance.now());
     const counts = Object.fromEntries(TYPES.map((type) => [type, meshes.byType[type].map(() => 0)]));
     let hitCount = 0;
     let ringCount = 0;
@@ -93,8 +95,8 @@ export function InstancedTrafficAgents({ entities, coordinateConfig, resolveHeig
       if (Number.isFinite(resolvedY)) target.y = resolvedY;
       if (![target.x, target.y, target.z].every(Number.isFinite)) continue;
       const heading = simulationHeadingToThree(entity.heading, coordinateConfig);
-      // All bodies use the same server tick. Independent easing can cut across a
-      // sidewalk corner or sweep a respawn through the occupied lane.
+      // All bodies are sampled at one playback time between the same two server ticks (agentMotion.mjs);
+      // independent per-agent easing could cut across a sidewalk corner or sweep a respawn through a lane.
       const scale = agentModelScale(MODEL_SCALE, entity, coordinateConfig?.scale);
       const base = agentMatrix(SCRATCH_MATRIX, target, heading);
       meshes.hit.setMatrixAt(hitCount, base);
