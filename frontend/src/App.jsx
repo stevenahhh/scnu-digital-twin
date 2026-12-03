@@ -6,12 +6,15 @@ import { campusLoad } from "./loading/campusLoad.mjs";
 import { SimulationRiskToaster } from "./simulation/components/SimulationRiskToaster.jsx";
 import { GuestbookVisitorForm } from "./guestbook/GuestbookVisitorForm.jsx";
 import { operatorEnabled } from "./operator/operatorClient.mjs";
+import { blastMode } from "./blast/blastMode.mjs";
 
 // 역할마다 화면이 다르다. 따로 나눠 불러와 학생 화면은 관리자 대시보드(에너지·시뮬레이션 탭)를 내려받지 않는다.
 const SCREENS = Object.freeze({
   admin: lazy(() => import("./AppMain")),
   student: lazy(() => import("./student/AppStudent")),
 });
+// 폭파 시뮬레이션(게임 모드)은 역할 화면을 내리고 띄운다. 캔버스를 두 개 동시에 그리지 않는다.
+const BlastMode = lazy(() => import("./blast/BlastMode.jsx"));
 const LOGIN_EXIT_MS = 300;
 // ?ui=gallery는 공용 기본 요소 확인 화면만 띄운다(로그인 없이). 따로 나눠 불러와 제품 번들에는 들어가지 않는다.
 const UiGallery = lazy(() => import("./ui/Gallery.jsx"));
@@ -26,6 +29,7 @@ export default function App() {
 function Product() {
   const session = useSession();
   const load = useSyncExternalStore(campusLoad.subscribe, campusLoad.getState);
+  const blasting = useSyncExternalStore(blastMode.subscribe, blastMode.isOpen);
   const [revealed, setRevealed] = useState(false);
   const [loginMounted, setLoginMounted] = useState(!session);
   const ready = Boolean(session) && load.settled;
@@ -45,11 +49,12 @@ function Product() {
   const Screen = session && SCREENS[session.account.role];
   return (
     <>
-      {Screen && <Suspense fallback={null}><Screen /></Suspense>}
+      {Screen && !blasting && <Suspense fallback={null}><Screen /></Suspense>}
+      {Screen && blasting && <Suspense fallback={null}><BlastMode onExit={blastMode.close} /></Suspense>}
       {Screen && <SimulationRiskToaster />}
       {/* 조작 대시보드가 연 방명록 작성 창은 공인 화면(조작 키가 없는 빌드)에만 띄운다. */}
       {Screen && !operatorEnabled && <GuestbookVisitorForm />}
-      {!(ready && revealed) && <CampusLoadingVeil finish={ready} onDone={() => setRevealed(true)} />}
+      {!blasting && !(ready && revealed) && <CampusLoadingVeil finish={ready} onDone={() => setRevealed(true)} />}
       {(loginMounted || !session) && <LoginScreen leaving={Boolean(session)} />}
     </>
   );

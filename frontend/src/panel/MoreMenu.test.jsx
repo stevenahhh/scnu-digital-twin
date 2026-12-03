@@ -50,6 +50,16 @@ describe("MoreMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("adds 폭파 시뮬레이션 after 링크 복사 when the screen can open the blast game mode", async () => {
+    const user = userEvent.setup();
+    const onOpenBlast = vi.fn();
+    renderMenu({ onOpenBlast });
+    await user.click(screen.getByRole("button", { name: "더보기" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["설정", "발표 모드P", "링크 복사", "폭파 시뮬레이션"]);
+    await user.click(screen.getByRole("menuitem", { name: "폭파 시뮬레이션" }));
+    expect(onOpenBlast).toHaveBeenCalledTimes(1);
+  });
+
   it("toggles presentation mode from the menu", async () => {
     const user = userEvent.setup();
     const onTogglePresentation = vi.fn();

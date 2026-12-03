@@ -305,7 +305,7 @@ describe("Main and VWorld feature parity", () => {
     expect(screen.queryByRole("button", { name: "설정" })).toBeNull();
     const trigger = screen.getByRole("button", { name: "더보기" });
     await user.click(trigger);
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["설정", "발표 모드P", "링크 복사"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["설정", "발표 모드P", "링크 복사", "폭파 시뮬레이션"]);
     await user.click(screen.getByRole("menuitem", { name: "설정" }));
     const dialog = screen.getByRole("dialog", { name: "설정" });
     expect(dialog.getAttribute("aria-modal")).not.toBe("true");

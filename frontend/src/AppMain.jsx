@@ -36,6 +36,7 @@ import { useDashboardNavigation } from "./panel/useDashboardNavigation.mjs";
 import { CampusEnergyOverview } from "./panel/CampusEnergyOverview";
 import { DashboardTabContent } from "./panel/DashboardTabContent";
 import { MoreMenu } from "./panel/MoreMenu";
+import { blastMode } from "./blast/blastMode.mjs";
 import { usePresentationMode } from "./panel/usePresentationMode.mjs";
 import { tourPosition } from "./panel/presentationLayout.mjs";
 import { statusTabAlerts } from "./panel/tabAlerts.mjs";
@@ -197,7 +198,7 @@ function Dashboard() {
   ) : null;
 
   const moreMenu = (
-    <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} quality={qualitySetting}
+    <MoreMenu mode={viewportMode} onTogglePresentation={presentation.toggle} onOpenBlast={blastMode.open} quality={qualitySetting}
       themeMode={themeMode} onThemeChange={setThemeMode}
       accountLabel={session && accountLabel(session.account)} onLogout={session && sessionStore.logout} />
   );
