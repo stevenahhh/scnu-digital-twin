@@ -28,6 +28,7 @@ import { BuildingEmptyState } from "../panel/BuildingEmptyState";
 import { DASHBOARD_TABS, DEFAULT_TAB } from "../panel/DashboardPanel";
 import { DashboardShell, shellInsetRight, useSettledOpen } from "../panel/DashboardShell";
 import { MoreMenu } from "../panel/MoreMenu";
+import { blastMode } from "../blast/blastMode.mjs";
 import { useSimulationSocket } from "../simulation/hooks/useSimulationSocket";
 import { BuildingParking } from "../panel/BuildingParking";
 import { SelectionInspector } from "../panel/SelectionInspector";
@@ -176,7 +177,7 @@ export default function AppStudent() {
         insetRight={mapInsetRight}
         moreMenu={(
           <MoreMenu
-            mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode}
+            mode={viewportMode} quality={qualitySetting} themeMode={themeMode} onThemeChange={setThemeMode} onOpenBlast={blastMode.open}
             accountLabel={session && accountLabel(session.account)} onLogout={sessionStore.logout}
           />
         )}

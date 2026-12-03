@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, Link, LogOut, Presentation, Settings } from "lucide-react";
+import { Bomb, Ellipsis, Link, LogOut, Presentation, Settings } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/Button.jsx";
 import { Popover } from "../ui/Popover.jsx";
@@ -19,11 +19,12 @@ function MenuItem({ icon: Icon, shortcut, onSelect, qa, children }) {
   );
 }
 
-// HUD 오른쪽 끝의 `더보기`: 설정, 발표 모드, 링크 복사. 어느 탭에서나 같은 자리에 있다.
+// HUD 오른쪽 끝의 `더보기`: 설정, 발표 모드, 링크 복사, 폭파 시뮬레이션(게임 모드). 어느 탭에서나 같은 자리에 있다.
 // 링크를 복사하지 못하면(클립보드 권한 없음) 주소를 읽기 전용 칸에 골라 둔 채로 보여 준다.
+// onOpenBlast는 Main 화면만 넘긴다(폭파 모드를 띄우는 App이 없는 VWorld에는 항목이 없다).
 // onTogglePresentation이 없으면 발표 모드 항목을 빼고(학생 화면), accountLabel·onLogout이 있으면 계정 한 줄과 로그아웃을 단다.
 export function MoreMenu({
-  mode, onTogglePresentation = null, themeMode, onThemeChange, quality, accountLabel = null, onLogout = null,
+  mode, onTogglePresentation = null, onOpenBlast = null, themeMode, onThemeChange, quality, accountLabel = null, onLogout = null,
   getHref = () => window.location.href,
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -81,6 +82,7 @@ export function MoreMenu({
           <MenuItem icon={Presentation} shortcut="P" qa="presentation-toggle" onSelect={onTogglePresentation}>발표 모드</MenuItem>
         )}
         <MenuItem icon={Link} onSelect={copyLink}>링크 복사</MenuItem>
+        {onOpenBlast && <MenuItem icon={Bomb} qa="blast-mode-open" onSelect={onOpenBlast}>폭파 시뮬레이션</MenuItem>}
         {onLogout && (
           <>
             <DropdownMenuSeparator />
