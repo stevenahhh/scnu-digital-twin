@@ -5,6 +5,8 @@ import { MetricList } from "../ui/MetricList";
 export function BuildingParking({ elementId }) {
   const { status, connectionStatus, statistics } = useSimulationStore();
   const buildings = statistics?.parking_by_building;
+  // The simulation server only sends per-building parking when its engine tracks stalls.
+  if (!buildings) return null;
   // Some model-only labels retain the SCNU prefix of the GLB node.
   const canonicalId = elementId.replace(/^BLD_SCNU_([A-Z]\d+)$/, "BLD_$1");
   const entry = buildings?.[elementId] ?? buildings?.[canonicalId];
@@ -12,7 +14,6 @@ export function BuildingParking({ elementId }) {
   let message;
   if (connectionStatus !== "연결됨") message = "교통 시뮬레이션 연결 대기 중";
   else if (status === "stopped") message = "교통 시뮬레이션이 정지되어 있습니다.";
-  else if (!buildings) message = "주차 현황 수신 대기 중";
   else if (!entry) message = "이 건물에 연결된 주차 구역이 없습니다.";
   else if (simulated === 0) message = `전체 ${entry.capacity}면 · 주차장 진출입 경로 미연결`;
   else if (!Number.isInteger(entry.capacity) || !Number.isInteger(entry.occupied) ||

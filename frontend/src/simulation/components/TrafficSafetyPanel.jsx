@@ -17,7 +17,7 @@ import { StatusBadge } from "../../ui/StatusBadge.jsx";
 import { RouteEditorPanel } from "./RouteEditorPanel";
 
 const SCENARIOS = [
-  ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["parking_turnover", "주차 입·출차"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
+  ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
   ["lunch_time", "점심 시간"], ["leaving_campus", "하교 시간"], ["jaywalking", "무단횡단"],
   ["scooter_speeding", "킥보드 과속"], ["scooter_wrong_way", "킥보드 역주행"],
   ["crosswalk_conflict", "횡단보도 상충"], ["rain", "우천"], ["night", "야간"],
@@ -312,7 +312,6 @@ export function TrafficSafetyPanel() {
             value={scenario}
             onValueChange={(value) => {
               setScenario(value);
-              if (value === "parking_turnover") setCounts({ car: 32, person: 36, scooter: 6 });
               if (value === "exhibition_calm") setCounts({ car: 2, person: 24, scooter: 2 });
             }}
             options={SCENARIOS.map(([value, label]) => ({ value, label }))}
