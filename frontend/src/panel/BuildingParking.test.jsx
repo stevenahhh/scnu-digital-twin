@@ -29,10 +29,10 @@ it("shows the selected building's parked cars and empty spaces after an arrival 
   }
 });
 
-it("distinguishes missing lots, unavailable data, pause and disconnection from an empty car park", () => {
+it("hides without per-building parking data and distinguishes missing lots, pause and disconnection", () => {
   render(<BuildingParking elementId="BLD_C1" />);
   snapshot(undefined);
-  expect(screen.getByText("주차 현황 수신 대기 중")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "건물 주차 현황" })).toBeNull();
   snapshot({});
   expect(screen.getByText("이 건물에 연결된 주차 구역이 없습니다.")).toBeTruthy();
   const lots = {BLD_C1:{occupied:3,capacity:8}};

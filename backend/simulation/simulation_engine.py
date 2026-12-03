@@ -6,12 +6,6 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 try:
-    from .clearance import TrafficOccupancy
-    from .scheduled_incident import ScheduledTrafficIncident
-    from .pedestrian_walkways import PedestrianWalkways, NoOpenSidewalk
-    from .parking import CampusParking, NoLegalParkingRoute
-    from .junction_flow import JunctionFlow
-    from .road_admission import RoadAdmission
     from .data_loader import load_json
     from .guide_network import GUIDE_TYPE, SOURCE_TYPES, GuideNetwork, build_guide_network
     from .interaction_manager import InteractionManager
@@ -30,12 +24,6 @@ try:
     from .surface_keeper import SurfaceKeeper
     from .trip_manager import TripManager
 except ImportError:
-    from clearance import TrafficOccupancy
-    from scheduled_incident import ScheduledTrafficIncident
-    from pedestrian_walkways import PedestrianWalkways, NoOpenSidewalk
-    from parking import CampusParking, NoLegalParkingRoute
-    from junction_flow import JunctionFlow
-    from road_admission import RoadAdmission
     from data_loader import load_json
     from guide_network import GUIDE_TYPE, SOURCE_TYPES, GuideNetwork, build_guide_network
     from interaction_manager import InteractionManager
@@ -93,16 +81,13 @@ class SimulationEngine:
         # cars keep inside the carriageway and people on walkable surfaces, per position and travel direction
         if self.surface_index is not None:
             self.graph.surface_keeper = SurfaceKeeper(self.surface_index)
-        self.walkways = PedestrianWalkways(self.graph, self.surface_index, self.data_dir) if walkable is not None else None
         self.routes = self.graph  # compatibility for callers that inspect route_id
-        self.incidents = ScheduledTrafficIncident(self.graph, self.surface_index)
         self._guide: Optional[GuideNetwork] = None
         self.scenarios = ScenarioManager(self.data_dir / "sample_scenario.json")
         self.risk_engine = RiskEngine(self.data_dir / "risk_config.json")
         self.od = ODManager(self.data_dir / "od_demand.json", self.graph, self.random)
-        self.parking = CampusParking(self.graph, self.surface_index, self.data_dir, self.random)
         self.restrictions = RestrictionManager(self.graph)
-        self.trip_manager = TripManager(self.graph, self.od, self.random, self.restrictions.blocked, walkways=self.walkways)
+        self.trip_manager = TripManager(self.graph, self.od, self.random, self.restrictions.blocked)
         self.interactions = InteractionManager(self.risk_engine)
         self.conflict_areas = ConflictAreaManager(self.data_dir / "conflict_areas.json")
         self.behaviors = BehaviorManager(Path(__file__).resolve().parent / "config" / "behavior_profiles.json", self.random)
@@ -177,7 +162,7 @@ class SimulationEngine:
             "visible": True,
             "signal_violation": False,
             "wrong_way": entity_type == "scooter" and self.random.random() < self._violation_probability("wrong_way_probability", behavior),
-            "jaywalking": False,
+            "jaywalking": entity_type == "person" and self.random.random() < self._violation_probability("jaywalking_probability", behavior),
             "emergency": bool(self.scenario.get("emergency_vehicle")) and entity_type == "car" and self.entity_counters[entity_type] == 1,
             "behavior_profile": behavior,
             "dimensions": dict(self.risk_engine.agent_dimensions[entity_type]),
@@ -185,8 +170,6 @@ class SimulationEngine:
             "spawn_time": self.simulation_time,
         }
         path = self.trip_manager.assign(entity, self.simulation_time, self.scenario_name, origin, destination)
-        if entity_type == "car":
-            path = self.parking.route_car(entity, path, self.restrictions.blocked["car"])
         self.paths[entity_id] = path
         self.planned_edges[entity_type].update(path.edge_ids)
         entity["desired_speed"] = self.trip_manager.desired_speed(entity_type, path, self.scenario) * entity["behavior_profile"]["desired_speed_factor"]
@@ -202,11 +185,6 @@ class SimulationEngine:
         return value if cap is None else min(value, float(cap))
 
     def _spawn_entities(self, counts: Dict[str, int]) -> None:
-        self.junction_flow = JunctionFlow()
-        self.road_admission = RoadAdmission(self.graph)
-        self.queued_blocks: dict[str, frozenset[str]] = {}
-        self.incidents.reset(self.simulation_time)
-        self.parking.reset()
         self.entities.clear()
         self.paths.clear()
         self.pending_spawns.clear()
@@ -218,62 +196,32 @@ class SimulationEngine:
             values.clear()
         for values in self.planned_edges.values():
             values.clear()
-        occupancy = TrafficOccupancy()
-        parked_target = int(counts.get("car", 0) * self.scenario.get("initial_parked_fraction", .25))
-        early_arrivals = max(1, counts.get("car", 0) // 8)
         for entity_type in ("car", "person", "scooter"):
             for _ in range(max(0, int(counts.get(entity_type, 0)))):
-                try:
-                    entity = self._new_entity(entity_type)
-                except (NoOpenSidewalk, NoLegalParkingRoute):
-                    self._schedule_replacement(entity_type)
-                    continue
+                entity = self._new_entity(entity_type)
                 # Distribute starts across complete OD routes without changing
                 # their origin/destination semantics.
                 path = self.paths[entity["id"]]
-                if (entity_type == "car" and parked_target and
-                        self.parking.seed(entity, occupancy, self.simulation_time, self.paths, self.restrictions.blocked["car"])):
-                    parked_target -= 1
-                    self.statistics_manager.reposition(entity, self.simulation_time)
-                    self.entities[entity["id"]] = entity
-                    continue
-                arrival = self.parking.arrival_distance(path) if entity_type == "car" and early_arrivals else None
+                distance = self.random.uniform(0, path.total_length * 0.78)
                 for _attempt in range(120):
-                    near_bay = _attempt == 0 and arrival is not None
-                    distance = arrival if near_bay else self.random.uniform(0, path.total_length * 0.78)
-                    if self._admit(entity, path, distance, occupancy):
-                        if near_bay:
-                            early_arrivals -= 1
-                        self.statistics_manager.reposition(entity, self.simulation_time)
+                    candidate = self.random.uniform(0, path.total_length * 0.78)
+                    distance = candidate
+                    candidate_x, candidate_z, candidate_heading, _ = self.graph.interpolate(path, candidate, entity_type)
+                    candidate_entity = {**entity, "x": candidate_x, "z": candidate_z, "heading": candidate_heading}
+                    if all(
+                        math.hypot(candidate_x - other["x"], candidate_z - other["z"])
+                        >= self.risk_engine.collision_envelope(candidate_entity, other) + 0.5
+                        for other in self.entities.values()
+                    ):
+                        distance = candidate
                         break
+                entity["route_distance"] = distance
+                x, z, heading, segment = self.graph.pose(path, distance, entity_type, self._body_length(entity))
+                entity.update({"x": x, "z": z, "previous_x": x, "previous_z": z, "heading": heading, "current_segment": segment, "route_progress": distance / path.total_length})
+                self._update_spatial_state(entity, path, segment)
+                self.statistics_manager.reposition(entity, self.simulation_time)
                 self.entities[entity["id"]] = entity
         self.last_step_events = []
-
-    def _route_pose(self, entity: Dict, path: GraphPath, distance: float) -> Tuple[float, float, float, int]:
-        x, z, heading, segment = self.graph.pose(path, distance, entity["type"], self._body_length(entity))
-        if entity["type"] == "car":
-            x, z, heading = self.parking.maneuver_pose(path, distance, x, z, heading, segment)
-        return x, z, heading, segment
-
-    def _admit(self, entity: Dict, path: GraphPath, distance: float, occupancy: TrafficOccupancy) -> bool:
-        x, z, heading, segment = self._route_pose(entity, path, distance)
-        kind = entity["type"]
-        blocked = self.restrictions.blocked[kind]
-        legal = (not blocked or blocked.isdisjoint(path.segment_edge_ids[segment:]))
-        if kind == "person" and self.walkways is not None:
-            legal = legal and self.walkways.allows(x, z)
-        candidate = dict(entity, x=x, z=z, heading=heading, route_distance=distance)
-        if (not legal or not occupancy.allows(entity, x, z, heading, spawn=True)
-                or not self.junction_flow.admits(self.graph, self.parking, candidate, path, self.entities.values(), self.paths)
-                or not self.road_admission.admit(candidate, path, distance)):
-            entity.update(trip_status="QUEUED", state="WAITING", visible=False, speed=0.0)
-            return False
-        occupancy.reserve(entity, x, z, heading, spawn=True)
-        entity.update(x=x, z=z, previous_x=x, previous_z=z, heading=heading,
-                      route_distance=distance, route_progress=distance/max(path.total_length, 1e-9),
-                      visible=True, trip_status="MOVING", state="MOVING")
-        self._update_spatial_state(entity, path, segment)
-        return True
 
     def start(self, counts: Optional[Dict] = None, scenario_name: Optional[str] = None) -> None:
         if scenario_name or counts:
@@ -314,16 +262,11 @@ class SimulationEngine:
         for entity in self.entities.values():
             if not entity.get("active") or entity.get("trip_status") != "MOVING":
                 continue
-            old_path = self.paths[entity["id"]]
-            path = self.trip_manager.reroute(entity, old_path)
+            path = self.trip_manager.reroute(entity, self.paths[entity["id"]])
             if path is not None:
-                if entity["type"] == "car":
-                    self.parking.release_rerouted(entity["id"], old_path.destination, path.destination)
                 self.paths[entity["id"]] = path
-                self.road_admission.admit(entity, path, entity["route_distance"], rerouted=True)
                 self.planned_edges[entity["type"]].update(path.edge_ids)
-                distance = entity["route_distance"]
-                x, z, _, _ = self._route_pose(entity, path, distance)
+                x, z, _, _ = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
                 entity["_reroute_blend"] = (entity["x"] - x, entity["z"] - z, self.simulation_time + REROUTE_BLEND_S)
                 self._update_spatial_state(entity, path, entity["current_segment"])
                 rerouted += 1
@@ -337,17 +280,10 @@ class SimulationEngine:
         # cars only: people and scooters are short enough to follow the line point-wise
         return float(entity["dimensions"].get("length", 0.0)) if entity["type"] == "car" else 0.0
 
-    def _with_reroute_blend(self, entity: Dict, x: float, z: float, distance: float, dt: float) -> Tuple[float, float]:
-        if "_reroute_blend" not in entity:
-            return x, z
-        dx, dz, until = entity["_reroute_blend"]
+    def _with_reroute_blend(self, entity: Dict, x: float, z: float) -> Tuple[float, float]:
+        dx, dz, until = entity.get("_reroute_blend", (0.0, 0.0, 0.0))
         share = max(0.0, until - self.simulation_time) / REROUTE_BLEND_S
-        dx, dz = x + dx * share - entity["x"], z + dz * share - entity["z"]
-        # Different route tangents can put the new lane a few metres away.
-        # Ease into it at walking speed, including after waiting in a queue.
-        limit = abs(distance - entity["route_distance"]) + 1.25 * dt
-        fraction = min(1.0, limit / max(math.hypot(dx, dz), 1e-9))
-        return entity["x"] + dx * fraction, entity["z"] + dz * fraction
+        return x + dx * share, z + dz * share
 
     def _update_traffic_lights(self) -> None:
         phase = self.simulation_time % 24.0
@@ -408,76 +344,28 @@ class SimulationEngine:
             target *= 0.65
         return max(0.0, target)
 
-    def _queued_route(self, entity: Dict) -> Optional[GraphPath]:
-        aid, kind = entity["id"], entity["type"]
-        old = self.paths[aid]
-        blocked = self.restrictions.blocked[kind]
-        if not blocked or blocked.isdisjoint(old.edge_ids):
-            self.queued_blocks.pop(aid, None)
-            return old
-        if self.queued_blocks.get(aid) == blocked:
-            return None
-        destinations = [old.destination]
-        if kind == "car":
-            destinations.extend(gate for gate in self.parking.destinations if gate not in (old.origin, old.destination))
-        for destination in destinations:
-            try:
-                if kind == "person" and self.walkways is not None:
-                    path = self.walkways.path(old.origin, destination, self.random, blocked, True)
-                else:
-                    path = self.graph.shortest_path(old.origin, destination, kind, blocked_edges=blocked)
-            except (ValueError, NoOpenSidewalk):
-                continue
-            if kind == "car":
-                self.parking.release_rerouted(aid, old.destination, path.destination)
-            self.paths[aid] = path
-            self.planned_edges[kind].update(path.edge_ids)
-            entity.update(origin=path.origin, destination=path.destination, route_id=path.path_id,
-                          current_route=path.path_id, destination_external=bool(self.graph.poi(path.destination).get("external")))
-            self.queued_blocks.pop(aid, None)
-            return path
-        # Reconsider the origin when a closure changes, without doing a graph
-        # search every tick for a trip that cannot enter the road network.
-        self.queued_blocks[aid] = blocked
-        return None
-
-    def _advance_dwellers(self, dt: float, occupancy: TrafficOccupancy) -> None:
+    def _advance_dwellers(self, dt: float) -> None:
         for entity in list(self.entities.values()):
-            if entity.get("trip_status") == "QUEUED":
-                path = self._queued_route(entity)
-                if path is not None:
-                    self._admit(entity, path, 0.0, occupancy)
-                continue
             if entity.get("trip_status") != "DWELLING":
                 continue
             entity["dwell_remaining"] = max(0.0, float(entity["dwell_remaining"]) - dt)
             if entity["dwell_remaining"] > 0:
                 continue
-            try:
-                path = self.trip_manager.next_trip(entity, self.simulation_time, self.scenario_name)
-                if entity["type"] == "car":
-                    path = self.parking.route_car(entity, path, self.restrictions.blocked["car"])
-            except (NoOpenSidewalk, NoLegalParkingRoute):
-                entity.update(trip_status="DWELLING", state="DWELLING", visible=False, dwell_remaining=3.0)
-                continue
+            path = self.trip_manager.next_trip(entity, self.simulation_time, self.scenario_name)
             self.paths[entity["id"]] = path
             self.planned_edges[entity["type"]].update(path.edge_ids)
             entity["desired_speed"] = self.trip_manager.desired_speed(entity["type"], path, self.scenario) * entity["behavior_profile"]["desired_speed_factor"]
             entity["speed"] = 0.0
-            self._admit(entity, path, 0.0, occupancy)
+            entity["visible"] = True
+            self._update_spatial_state(entity, path, 0)
 
     def _schedule_replacement(self, entity_type: str) -> None:
         self.pending_spawns.append({"type": entity_type, "at": self.simulation_time + self.random.uniform(1.0, 5.0)})
 
-    def _process_demand(self, occupancy: TrafficOccupancy) -> None:
+    def _process_demand(self) -> None:
         for request in list(self.pending_spawns):
             if request["at"] <= self.simulation_time:
-                try:
-                    entity = self._new_entity(request["type"])
-                except (NoOpenSidewalk, NoLegalParkingRoute):
-                    request["at"] = self.simulation_time + 3
-                    continue
-                self._admit(entity, self.paths[entity["id"]], 0.0, occupancy)
+                entity = self._new_entity(request["type"])
                 self.entities[entity["id"]] = entity
                 self.pending_spawns.remove(request)
 
@@ -505,61 +393,6 @@ class SimulationEngine:
                 entity["type"],
             )
 
-    def _available_pose(self, entity: Dict, path: GraphPath, distance: float, dt: float,
-                        occupancy: TrafficOccupancy) -> Optional[Tuple[float, float, float, int]]:
-        x, z, heading, segment = self._route_pose(entity, path, distance)
-        x, z = self._with_reroute_blend(entity, x, z, distance, dt)
-        if entity["type"] != "car":
-            delta = (heading - entity["heading"] + 180) % 360 - 180
-            heading = (entity["heading"] + delta * min(1.0, dt * 4.0)) % 360
-        if entity["type"] == "person" and self.walkways is not None:
-            crossed = path.segment_edge_ids[entity["current_segment"]:segment + 1]
-            if any(edge != entity["current_edge"] and edge in self.restrictions.blocked["person"] for edge in crossed):
-                return None
-            if not self.walkways.allows_move(entity["x"], entity["z"], x, z):
-                return None
-        return (x, z, heading, segment) if occupancy.allows(entity, x, z, heading) else None
-
-    def _advance_safely(self, entity: Dict, path: GraphPath, dt: float, occupancy: TrafficOccupancy) -> Tuple[int, float]:
-        start = entity["route_distance"]
-        if (dt > 0 and entity["type"] in {"car", "scooter"}
-                and path.edge_kinds[entity["current_segment"]] in {"allowed_road", "vehicle_lane"}
-                and entity["current_edge"] not in self.restrictions.blocked[entity["type"]]):
-            retreat = self.junction_flow.retreat_target(entity, self.simulation_time, dt)
-            if retreat is not None:
-                pose = self._available_pose(entity, path, retreat, dt, occupancy)
-                if pose is None:
-                    entity.update(speed=0.0, interaction_state="BRAKING")
-                    return entity["current_segment"], 0.0
-                x, z, heading, segment = pose
-                occupancy.reserve(entity, x, z, heading)
-                travelled = start - retreat
-                entity.update(x=x, z=z, heading=heading, route_distance=retreat,
-                              speed=travelled / dt, interaction_state="AVOIDING")
-                return segment, travelled
-        distance = min(path.total_length, start + entity["speed"] * dt)
-        pose = self._available_pose(entity, path, distance, dt, occupancy)
-        if pose is None:
-            # Accept as much of the step as fits, e.g. up to the back of a queue.
-            low, high = start, distance
-            for _ in range(8):
-                if high - low < .015:
-                    break
-                middle = (low + high) / 2
-                candidate = self._available_pose(entity, path, middle, dt, occupancy)
-                if candidate is None:
-                    high = middle
-                else:
-                    low, pose = middle, candidate
-            distance = low
-            entity.update(speed=(distance-start)/max(dt, 1e-9), interaction_state="BRAKING")
-        if pose is None:
-            return entity["current_segment"], 0.0
-        x, z, heading, segment = pose
-        occupancy.reserve(entity, x, z, heading)
-        entity.update(x=x, z=z, heading=heading, route_distance=distance)
-        return segment, distance-start
-
     def step(self, delta_time: float) -> None:
         if self.status != "running":
             self.last_step_events = []
@@ -567,19 +400,12 @@ class SimulationEngine:
         dt = max(0.0, min(float(delta_time), 1.0)) * self.speed_multiplier
         self.simulation_time += dt
         self._update_traffic_lights()
-        occupancy = TrafficOccupancy(self.entities.values())
-        accident = self.incidents.advance(
-            self.simulation_time, self.base_counts["car"], self.restrictions.blocked["car"], occupancy,
-            enabled=bool(self.scenario.get("risk_events_enabled", True)),
-        )
-        self.parking.departures(self, self.simulation_time)
-        self._advance_dwellers(dt, occupancy)
+        self._advance_dwellers(dt)
 
         moving = [entity for entity in self.entities.values() if entity.get("active") and entity.get("trip_status") == "MOVING"]
         base_targets = {entity["id"]: self._base_target(entity, self.paths[entity["id"]]) for entity in moving}
         self._update_predictions(moving)
         targets = self.interactions.speed_constraints(moving, base_targets)
-        yield_distances = self.junction_flow.update(self.graph, self.parking, moving, self.paths)
         despawned: List[str] = []
         for entity in moving:
             path = self.paths[entity["id"]]
@@ -593,17 +419,21 @@ class SimulationEngine:
                 limit = float(entity["behavior_profile"]["comfortable_deceleration"])
             speed_delta = max(-limit * dt, min(limit * dt, target - previous_speed))
             entity["speed"] = max(0.0, previous_speed + speed_delta)
-            if entity["id"] in yield_distances and dt > 0:
-                remaining = max(0.0, yield_distances[entity["id"]] - entity["route_distance"])
-                entity["speed"] = min(entity["speed"], remaining / dt)
+            entity["acceleration"] = speed_delta / max(dt, 1e-9)
             entity["previous_x"], entity["previous_y"], entity["previous_z"] = entity["x"], entity["y"], entity["z"]
-            segment, travelled = self._advance_safely(entity, path, dt, occupancy)
-            entity["acceleration"] = (entity["speed"] - previous_speed) / max(dt, 1e-9)
+            travelled = entity["speed"] * dt
+            entity["route_distance"] = min(path.total_length, float(entity["route_distance"]) + travelled)
+            x, z, raw_heading, segment = self.graph.pose(path, entity["route_distance"], entity["type"], self._body_length(entity))
+            x, z = self._with_reroute_blend(entity, x, z)
+            if self._body_length(entity):
+                # the axle chord already turns smoothly; lagging it would swing the body over the kerb at a bend
+                entity["heading"] = raw_heading
+            else:
+                heading_delta = (raw_heading - float(entity["heading"]) + 180) % 360 - 180
+                entity["heading"] = (float(entity["heading"]) + heading_delta * min(1.0, dt * 4.0)) % 360
+            entity["x"], entity["z"] = x, z
             entity["route_progress"] = entity["route_distance"] / max(path.total_length, 1e-9)
             self._update_spatial_state(entity, path, segment)
-            self.road_admission.advance(entity["id"], entity["route_distance"])
-            if entity["type"] == "car":
-                self.parking.update_exit(entity)
             if entity["speed"] < 0.08:
                 entity["state"] = "WAITING" if entity["type"] == "person" else "STOPPED"
             elif entity.get("interaction_state") in {"BRAKING", "AVOIDING", "CONFLICT"}:
@@ -621,18 +451,7 @@ class SimulationEngine:
             )
             self.statistics_manager.sample(entity, self.simulation_time)
             if entity["route_distance"] >= path.total_length - 1e-6:
-                if "_reroute_blend" in entity:
-                    end_x, end_z, _, _ = self._route_pose(entity, path, path.total_length)
-                    if math.hypot(entity["x"] - end_x, entity["z"] - end_z) > .01:
-                        continue
-                    del entity["_reroute_blend"]
-                if entity["type"] == "car" and path.destination in self.parking.bays:
-                    if self.parking.arrive(entity, self.simulation_time):
-                        self.statistics_manager.complete_trip(entity, self.simulation_time)
-                        self.road_admission.finish(entity["id"])
-                    continue
                 self.statistics_manager.complete_trip(entity, self.simulation_time)
-                self.road_admission.finish(entity["id"])
                 result = self.trip_manager.arrive(entity, self.simulation_time)
                 self._update_spatial_state(entity, path, segment)
                 if result == "despawn":
@@ -646,14 +465,11 @@ class SimulationEngine:
             self.simulation_time,
             enabled=bool(self.scenario.get("risk_events_enabled", True)),
         )
-        if accident:
-            self.risk_engine.events.append(accident)
-            self.last_step_events.append(accident)
         self.statistics_manager.record_events(self.last_step_events, self.entities, dt, self.simulation_time)
         for entity_id in despawned:
             self.entities.pop(entity_id, None)
             self.paths.pop(entity_id, None)
-        self._process_demand(occupancy)
+        self._process_demand()
 
     def statistics(self) -> Dict:
         expanded = self.statistics_manager.aggregate(self.entities.values())
@@ -683,7 +499,6 @@ class SimulationEngine:
             **flat,
             **expanded,
             "current_risks": len(self.last_step_events),
-            "parking_by_building": self.parking.counts(),
             "network_runtime": dict(self.network_runtime),
             "network_coverage": coverage,
             "network_provenance": self.network_provenance,
@@ -784,13 +599,10 @@ class SimulationEngine:
     def snapshot(self) -> Dict:
         return {
             "type": "simulation_update",
-            "scenario": self.scenario_name,
-            "configured_counts": dict(self.base_counts),
             "simulation_time": round(self.simulation_time, 2),
             "status": self.status,
             "entities": self.entity_list(),
             "risk_events": self.last_step_events,
-            "scheduled_incident": self.incidents.snapshot(),
             "statistics": self.statistics(),
             "traffic_lights": [dict(light) for light in self.traffic_lights],
             "weather": dict(self.weather),

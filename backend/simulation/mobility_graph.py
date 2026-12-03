@@ -54,8 +54,6 @@ class GraphEdge:
     # metres of carriageway an estimated person edge crosses with no crossing polygon (generator); routed only when no
     # other connection exists
     crosses_carriageway_m: float = 0.0
-    # Runtime-only clipped part of a surveyed sidewalk; public guidance already has the full source edge.
-    sidewalk_section: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,7 +101,6 @@ class MobilityGraph:
         self._narrow_logged: set = set()
         # SurfaceKeeper (set by the engine when polygon files exist): clamps the final lateral position to the surface
         self.surface_keeper = None
-        self.pedestrian_walkways = None
         self.derived_lateral_offsets = dict(self.metadata.get("derived_lateral_offsets_m") or {
             "person": {"shared_path": 2.8, "sidewalk": 2.8},
             "scooter": {"shared_path": 1.4, "sidewalk": 1.4, "bike_lane": 1.4, "scooter_lane": 1.4, "allowed_road": -1.0},
@@ -365,45 +362,24 @@ class MobilityGraph:
         z = first[1] + (second[1] - first[1]) * ratio
         base_x, base_z = x, z
         kind = path.edge_kinds[segment] if segment < len(path.edge_kinds) else None
-        if agent_type == "person" and self.pedestrian_walkways is not None:
-            lane = self.pedestrian_walkways.lanes.get(path.path_id)
-            if lane is not None:
-                a,b = lane[segment:segment+2]
-                dx,dz = b[0]-a[0],b[1]-a[1]
-                return a[0]+ratio*dx,a[1]+ratio*dz,math.degrees(math.atan2(dx,dz)) % 360,segment
-        keeper = self.surface_keeper
-        road_vehicle = agent_type in {"car", "scooter"} and kind in {"allowed_road", "vehicle_lane"}
-        # A strip's build-time cap is the minimum over its entire length. At a
-        # single pinched junction it can be zero even on an otherwise wide road.
-        # Use the measured cross-section here when available, retaining the cap
-        # when polygon coverage is absent. Both directions see the same ground.
-        dx, dz = second[0] - first[0], second[1] - first[1]
-        norm = max(math.hypot(dx, dz), 1e-9)
-        nx, nz = -dz / norm, dx / norm
-        span = keeper.corridor("car", base_x, base_z, nx, nz) if road_vehicle and keeper is not None else None
-
-        def segment_offset(index: int) -> float:
-            flags = self._segment_flags(path, index)
-            segment_kind = path.edge_kinds[index]
-            if span is not None and not flags[0] and segment_kind in {"allowed_road", "vehicle_lane"}:
-                derived, width, lanes, _ = flags
-                if lanes == 0 and index == segment:
-                    width = span[1] - span[0]
-                return self.lateral_offset(agent_type, segment_kind, derived, width, lanes)
-            return self.lateral_offset(agent_type, segment_kind, *flags)
-
-        offset = segment_offset(segment) if kind is not None else 0.0
+        offset = self.lateral_offset(agent_type, kind, *self._segment_flags(path, segment))
         if offset:
             has_previous = segment > 0 and segment - 1 < len(path.edge_kinds)
             has_next = segment + 1 < len(path.edge_kinds)
-            start_offset = 0.0 if has_previous and not segment_offset(segment - 1) else offset
-            end_offset = 0.0 if has_next and not segment_offset(segment + 1) else offset
+            previous_kind = path.edge_kinds[segment - 1] if has_previous else kind
+            next_kind = path.edge_kinds[segment + 1] if has_next else kind
+            previous_flags = self._segment_flags(path, segment - 1 if has_previous else segment)
+            next_flags = self._segment_flags(path, segment + 1 if has_next else segment)
+            start_offset = 0.0 if self.lateral_offset(agent_type, previous_kind, *previous_flags) == 0.0 else offset
+            end_offset = 0.0 if self.lateral_offset(agent_type, next_kind, *next_flags) == 0.0 else offset
             smooth_offset = (
                 offset * math.sin(math.pi * ratio)
                 if start_offset == 0.0 and end_offset == 0.0
                 else start_offset + (end_offset - start_offset) * ratio
             )
-            vx, vz = nx * smooth_offset, nz * smooth_offset
+            dx, dz = second[0] - first[0], second[1] - first[1]
+            segment_length = max(math.hypot(dx, dz), 1e-9)
+            vx, vz = (-dz / segment_length) * smooth_offset, (dx / segment_length) * smooth_offset
             if not self._segment_flags(path, segment)[0]:
                 # Blend the offset normal with the neighbouring segment's over VERTEX_BLEND_M either side of a
                 # vertex (weight 0.5 at the vertex) so a corner does not make the position jump.
@@ -412,7 +388,7 @@ class MobilityGraph:
                     if not 0 <= neighbour < len(path.segment_lengths) or neighbour >= len(path.edge_kinds):
                         continue
                     flags = self._segment_flags(path, neighbour)
-                    other = segment_offset(neighbour)
+                    other = self.lateral_offset(agent_type, path.edge_kinds[neighbour], *flags)
                     if flags[0] or other == 0.0:
                         continue
                     weight = 0.5 * max(0.0, 1.0 - weight_distance / VERTEX_BLEND_M)
@@ -423,18 +399,13 @@ class MobilityGraph:
                     vz += weight * ((ndx / nlen) * other - vz)
             x += vx
             z += vz
-        keeper_type = "car" if span is not None else agent_type
-        if keeper is not None and keeper.handles(keeper_type) and kind not in UNKEPT_KINDS:
+        keeper = self.surface_keeper
+        if keeper is not None and keeper.handles(agent_type) and kind not in UNKEPT_KINDS:
+            dx, dz = second[0] - first[0], second[1] - first[1]
+            segment_length = max(math.hypot(dx, dz), 1e-9)
+            nx, nz = -dz / segment_length, dx / segment_length
             applied = (x - base_x) * nx + (z - base_z) * nz
-            desired = applied
-            if span is not None and offset < 0.0:
-                # A surveyed line can run close to one kerb. Both independently
-                # clamped offsets would then land on the same side of the line.
-                # Give the opposing, kerb-constrained car its full body width.
-                # In a genuinely single-width throat normal occupancy must yield.
-                opposite = keeper.clamp("car", base_x, base_z, nx, nz, -applied)
-                desired = min(desired, opposite - (2 * HALF_CAR_WIDTH_M + 0.35))
-            shift = keeper.clamp(keeper_type, base_x, base_z, nx, nz, desired) - applied
+            shift = keeper.clamp(agent_type, base_x, base_z, nx, nz, applied) - applied
             x += nx * shift
             z += nz * shift
         heading = (math.degrees(math.atan2(second[0] - first[0], second[1] - first[1])) + 360) % 360
@@ -457,12 +428,13 @@ class MobilityGraph:
         if chord < 0.1:
             return x, z, heading, segment
         mx, mz = (rx + fx) / 2, (rz + fz) / 2
-        # In a tight bend the axle chord cuts the corner. Move its centre back
-        # towards the kept line before checking the actual body at its two ends.
+        # The axle points are already kept on the surface. The chord centre is not clamped again: across a bend the chord
+        # normal meets the kerb at a grazing angle, its cross-section changes from step to step and the car would jump.
+        # In a tight bend (chord well short of the body) the chord centre falls off the road and the chord normal runs
+        # along it, so between 80 % and 65 % of the body length (sharper than a right-angle turn) the centre moves back
+        # to the (kept) line point.
         weight = min(1.0, max(0.0, (chord / body_length - 0.65) / 0.15))
         mx, mz = x + (mx - x) * weight, z + (mz - z) * weight
-        if self.surface_keeper is not None and path.edge_kinds[segment] in {"allowed_road", "vehicle_lane"} and agent_type == "car":
-            mx, mz = self.surface_keeper.keep_bumpers_on_road(mx, mz, (fx - rx) / chord, (fz - rz) / chord, body_length)
         return mx, mz, (math.degrees(math.atan2(fx - rx, fz - rz)) + 360) % 360, segment
 
     def predict_trajectory(
