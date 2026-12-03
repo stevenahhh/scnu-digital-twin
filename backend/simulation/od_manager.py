@@ -15,7 +15,7 @@ except ImportError:
 
 
 TRIP_POI_KINDS = {
-    "car": {"external", "parking"},
+    "car": {"external", "parking", "building"},
     "person": {"building", "external", "parking"},
     "scooter": {"building", "external", "scooter_parking"},
 }
@@ -46,7 +46,10 @@ class ODManager:
                 for destination in pois:
                     if origin["poi_id"] == destination["poi_id"]:
                         continue
-                    if agent_type == "car" and {origin.get("kind"), destination.get("kind")} != {"external", "parking"}:
+                    # Cars reach buildings through their nearest road node on one connected road network: skip the
+                    # per-pair path check that would cost thousands of searches at start-up.
+                    if agent_type == "car":
+                        pairs.append((str(origin["poi_id"]), str(destination["poi_id"])))
                         continue
                     try:
                         self.graph.shortest_path(origin["poi_id"], destination["poi_id"], agent_type)
@@ -130,7 +133,7 @@ class ODManager:
             else:
                 current_kind = self.graph.poi(current_origin).get("kind")
                 if agent_type == "car":
-                    allowed_kinds = {"external"} if current_kind == "parking" else {"parking"}
+                    allowed_kinds = {"external", "parking", "building"}
                 elif agent_type == "person":
                     allowed_kinds = {"building", "external", "parking"}
                 else:

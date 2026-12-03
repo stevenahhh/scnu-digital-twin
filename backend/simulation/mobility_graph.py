@@ -136,6 +136,16 @@ class MobilityGraph:
             self.adjacency[edge.source].append((edge.target, edge, False))
             if raw.get("bidirectional", False):
                 self.adjacency[edge.target].append((edge.source, edge, True))
+        # Cars drive to every building, not only to the two lots and the gates. A building entrance sits on the
+        # walkway, so the car stops at the road node nearest to it (vehicle_node_id, read by anchor_node).
+        road_nodes = {node for edge in self.edges.values() if "car" in edge.allowed_types for node in (edge.source, edge.target)}
+        for poi in self.pois.values():
+            if poi.get("kind") != "building" or "car" in poi.get("allowed_types", ()) or not road_nodes:
+                continue
+            entrance = self.nodes[str(poi["node_id"])]
+            poi["vehicle_node_id"] = min(road_nodes, key=lambda node: math.dist(
+                (float(self.nodes[node]["x"]), float(self.nodes[node]["z"])), (float(entrance["x"]), float(entrance["z"]))))
+            poi["allowed_types"] = [*poi.get("allowed_types", ()), "car"]
 
     def poi(self, poi_id: str) -> Dict:
         try:
