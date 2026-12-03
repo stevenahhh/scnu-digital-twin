@@ -36,6 +36,8 @@ except ImportError:  # Supports: cd simulation && uvicorn main:app
 UPDATE_INTERVAL = max(0.05, float(os.getenv("SIMULATION_UPDATE_INTERVAL_MS", "100")) / 1000.0)
 WEATHER_URL = os.getenv("WEATHER_API_URL", "http://127.0.0.1:8000")
 provider, provider_message = create_provider()
+if isinstance(provider, InternalSimulationProvider):
+    provider.engine.pinned_scenario = provider.engine.scenarios.fixed
 clients: Set[WebSocket] = set()
 loop_task: Optional[asyncio.Task] = None
 weather_task: Optional[asyncio.Task] = None

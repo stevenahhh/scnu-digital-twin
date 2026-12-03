@@ -69,7 +69,7 @@ function useScreenReferredBuffers(composerRef) {
 
 // @react-three/postprocessing는 CSS 크기(size)가 바뀔 때만 composer.setSize를 부르고, 픽셀 비율(dpr)만 바뀔 때는 부르지 않는다.
 // 그런데 자식이 바뀌어 패스를 다시 붙이면(시간 재생·선택으로 이 컴포넌트가 다시 렌더될 때) addPass가 그 순간의 드로잉 버퍼
-// 크기로 패스를 맞춘다. 줌·회전 중(interactionDpr가 dpr을 0.75배로 낮춘 동안) 다시 붙은 패스는 dpr이 돌아온 뒤에도
+// 크기로 패스를 맞춘다. 품질 단계를 바꿔 dpr이 달라지기 전에 다시 붙은 패스는 dpr이 돌아온 뒤에도
 // 작은 버퍼에 남아 입력 버퍼와 해상도가 어긋난다(예전 N8AO에서는 회색 얼룩·띠가 정지 화면까지 남았다).
 // dpr이 바뀔 때마다 컴포저 전체(입력 버퍼와 모든 패스)를 현재 드로잉 버퍼 크기로 다시 맞춘다.
 function useComposerFollowsPixelRatio(composerRef) {

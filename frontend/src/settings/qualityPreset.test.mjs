@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canvasDpr } from "../render/interactionDpr.mjs";
 import { capShadowMapSizes } from "../lighting/shadowCascades.mjs";
 import {
   QUALITY_EFFECTS,
@@ -60,20 +59,11 @@ test("tiers set the renderer cost: DPR cap and shadow cascades (low static, medi
   assert.deepEqual(QUALITY_TIERS.map((tier) => megabytes(capShadowMapSizes(QUALITY_RENDERER[tier].shadowMapSizes, phone))), [4, 8, 12]);
 });
 
-test("the tier DPR cap applies at rest and the drag regress still lowers DPR under it", () => {
-  assert.deepEqual(capCanvasDpr(canvasDpr(false, 2), 1), [1, 1]);
-  assert.deepEqual(capCanvasDpr(canvasDpr(false, 2), 1.5), [1, 1.5]);
-  assert.deepEqual(capCanvasDpr(canvasDpr(false, 2), 2), [1, 2]);
-  // Retina (2) dragging: High keeps 2 x 0.75, Medium caps the base at 1.5, Low at 1.
-  assert.equal(capCanvasDpr(canvasDpr(true, 2), 2), 1.5);
-  assert.equal(capCanvasDpr(canvasDpr(true, 2), 1.5), 1.125);
-  assert.equal(capCanvasDpr(canvasDpr(true, 2), 1), 0.75);
-  // A 1x display is already under every cap.
-  assert.equal(capCanvasDpr(canvasDpr(true, 1), 1), 0.75);
-  for (const tier of QUALITY_TIERS) {
-    const { maxDpr } = QUALITY_RENDERER[tier];
-    assert.ok(capCanvasDpr(canvasDpr(true, 3), maxDpr) < capCanvasDpr(canvasDpr(false, 3), maxDpr)[1]);
-  }
+test("the canvas DPR is the tier cap alone, with no lowering while the camera moves", () => {
+  assert.deepEqual(capCanvasDpr(1), [1, 1]);
+  assert.deepEqual(capCanvasDpr(1.5), [1, 1.5]);
+  assert.deepEqual(capCanvasDpr(2), [1, 2]);
+  assert.deepEqual(QUALITY_TIERS.map((tier) => capCanvasDpr(QUALITY_RENDERER[tier].maxDpr)), [[1, 1], [1, 1.5], [1, 2]]);
 });
 
 test("default tier follows the GPU name and pixel ratio", () => {

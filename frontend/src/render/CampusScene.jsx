@@ -64,7 +64,7 @@ export const CampusScene = memo(function CampusScene({
   background, sunVector, sunVisible, sunAltitude, sceneMinute, sceneDate, weatherScene, quality, shadowMapSizes,
   controlsRef, selectedId, labelsHidden, occluderRef, chromeRefs,
   activePresetId, selectedElementId, selectionOutline, onLabelRegistry, onDragStart, headlineById,
-  onSelect, onBuildingClick, onBuildingProximity, onD4Enter, onOrbitStart, onOrbitEnd, onLoadingChange, attempt = 0, presentation = false,
+  onSelect, onBuildingClick, onBuildingProximity, onD4Enter, onOrbitStart, onLoadingChange, attempt = 0, presentation = false,
   onCompare, restrictions, labelRegistry, onCatGroupChange,
 }) {
   // 의대 예정 부지를 띄우는 동안에는 캠퍼스 모형과 교통 시뮬레이션을 내린다. 숨기기만 하면 보이지 않는 건물이 클릭을 받고
@@ -160,7 +160,6 @@ export const CampusScene = memo(function CampusScene({
       <OrbitControls
         ref={controlsRef}
         onStart={onOrbitStart}
-        onEnd={onOrbitEnd}
         enableDamping
         dampingFactor={ORBIT_DAMPING_FACTOR}
         enableZoom

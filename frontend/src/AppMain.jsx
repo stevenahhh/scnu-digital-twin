@@ -4,7 +4,6 @@ import { getClearColor } from "./lighting/atmosphere.mjs";
 import { CampusCanvas } from "./render/CampusCanvas";
 import { clearCampusModel } from "./render/CampusScene";
 import { useCampusRendering } from "./render/useCampusRendering.mjs";
-import { useInteractionDpr } from "./render/interactionDpr.mjs";
 import { QUALITY_LABELS, QUALITY_TIERS } from "./settings/qualityPreset.mjs";
 import { useCampusDrone } from "./camera/useCampusDrone.mjs";
 import { useCampusCamera } from "./camera/useCampusCamera.mjs";
@@ -99,12 +98,9 @@ function Dashboard() {
   const popup = usePopupData();
   const canvasStateRef = useRef(null);
   const getScene = useCallback(() => canvasStateRef.current?.scene ?? null, []);
-  const interactionDpr = useInteractionDpr();
   const camera = useCampusCamera({
     controlsRef: orbitControlsRef,
     getScene,
-    onOrbitStart: interactionDpr.onStart,
-    onOrbitEnd: interactionDpr.onEnd,
   });
   const flow = useMainBuildingFlow({
     selection,
@@ -130,7 +126,6 @@ function Dashboard() {
   });
   const rendering = useCampusRendering({
     canvasStateRef,
-    interactionDpr,
     // D4 패인은 지도 옆에 열리고 장면은 계속 보이므로(카메라가 D4로 날아간다) 그리기를 멈추지 않는다.
     modalOpen: false,
     selectionKey: `${selection.selectedId}|${clock.sunState.visible}|${isSceneLoading}`,
