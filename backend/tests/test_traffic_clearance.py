@@ -6,6 +6,22 @@ def car(key: str, x: float, z: float, heading: float = 0) -> dict:
             "dimensions": {"length": 4.5, "width": 1.8}}
 
 
+def person(key: str, x: float, z: float, heading: float) -> dict:
+    return {"id": key, "x": x, "z": z, "heading": heading, "type": "person",
+            "dimensions": {"shape": "circle", "radius": 0.35}}
+
+
+def test_people_on_opposing_keep_right_lanes_pass_but_still_yield_to_cars():
+    # Keep-right lanes sit 0.34 m either side of the sidewalk line.
+    east = person("east", 0, 0.34, 90)
+    west = person("west", 1.2, -0.34, 270)
+    occupied = TrafficOccupancy([east, west, car("car", 4, 0, 90)])
+    assert occupied.allows(east, 1.0, 0.34, 90)
+    occupied.reserve(east, 1.0, 0.34, 90)
+    assert occupied.allows(west, 0.2, -0.34, 270)
+    assert not occupied.allows(east, 2.0, 0.34, 90)
+
+
 def test_crossing_sweeps_cannot_share_an_intersection_in_one_update():
     east = car("east", -6, 0, 90)
     north = car("north", 0, -6)

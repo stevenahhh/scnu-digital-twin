@@ -120,20 +120,29 @@ class Footprint:
 
 
 class TrafficOccupancy:
-    """Keep old positions until the tick ends; an approved move reserves its entire sweep."""
+    """Keep old positions until the tick ends; an approved move reserves its entire sweep.
+
+    People do not hold exclusive space against other people. Opposing keep-right
+    walking lanes are closer than two body widths, so mutual exclusion would
+    freeze every pair that meets head-on; people still yield to vehicles.
+    """
 
     def __init__(self, entities: Iterable[dict] = ()) -> None:
         self._grid: dict[tuple[int, int], dict[str, Footprint]] = defaultdict(dict)
+        self._people: set[str] = set()
         for agent in entities:
             if agent.get("active", True) and agent.get("visible", True):
                 self.reserve(agent, agent["x"], agent["z"], agent["heading"], spawn=True)
 
     def allows(self, agent: dict, x: float, z: float, heading: float, *, spawn: bool = False) -> bool:
         footprint = Footprint.sweep(agent, x, z, heading, spawn)
-        return all(agent_id == agent["id"] or not footprint.overlaps(other)
+        walking = agent["type"] == "person"
+        return all(agent_id == agent["id"] or (walking and agent_id in self._people) or not footprint.overlaps(other)
                    for cell in footprint.cells() for agent_id, other in self._grid.get(cell, {}).items())
 
     def reserve(self, agent: dict, x: float, z: float, heading: float, *, spawn: bool = False) -> None:
         footprint = Footprint.sweep(agent, x, z, heading, spawn)
+        if agent["type"] == "person":
+            self._people.add(agent["id"])
         for cell in footprint.cells():
             self._grid[cell][agent["id"]] = footprint
