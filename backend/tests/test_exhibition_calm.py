@@ -26,9 +26,10 @@ def _event_count(engine: SimulationEngine, scenario: str, seconds: float) -> int
 
 
 def test_server_autostarts_and_pins_the_fixed_exhibition_scenario():
-    # Owner decision (2026-12-03): 200 cars, 300 people, 35 scooters for every scenario choice, for the time being.
+    # Owner decision (2026-12-03): 200:300:35 cars, people and scooters for every scenario choice, scaled to 20 %
+    # because the production VM (Xeon Silver 4110) needs 250-660 ms per step already at 15-35 % of that size.
     assert SCENARIOS["autostart"] == SCENARIOS["fixed"] == "exhibition_fixed"
-    assert FIXED["counts"] == {"car": 200, "person": 300, "scooter": 35}
+    assert FIXED["counts"] == {"car": 40, "person": 60, "scooter": 7}
     assert FIXED["risk_events_enabled"] is True
 
 
