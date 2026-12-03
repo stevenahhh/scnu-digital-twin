@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from weather.api import app as weather_app
 from weather.collectors.upstream import UpstreamError
+from weather.collectors import cache as cache_module
 from weather.collectors.cache import TTLCache
 
 
@@ -86,3 +87,28 @@ def test_nowcast_sky_and_precipitation_of_the_current_hour_override_the_forecast
     # nothing within an hour, or no nowcast at all: nothing is added
     assert current_sky_from_nowcast(nowcast, current, datetime(2026, 12, 2, 23, 0, tzinfo=KST)) == {}
     assert current_sky_from_nowcast(None, current) == {}
+
+
+def test_a_new_nowcast_precipitation_type_is_served_after_one_minute(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    clock = {"now": 1_800_000_000.0}
+    issued = {"pty": 1}
+    monkeypatch.setattr(cache_module, "time", SimpleNamespace(time=lambda: clock["now"]))
+    monkeypatch.setattr(weather_app.config, "WEATHER_CACHE_TTL_KMA_NOWCAST_S", 60)
+    monkeypatch.setattr(weather_app, "WEATHER_CACHE", TTLCache())
+    monkeypatch.setattr(weather_app, "fetch_kma_nowcast", lambda: {
+        "observed_at": "2026-12-03T10:30:00+09:00",
+        "rows": [{"timestamp": "20261203T1100", "sky_code": 4, "precipitation_type": issued["pty"]}],
+    })
+
+    def served_pty() -> int:
+        nowcast, _ = weather_app._get_nowcast()
+        return nowcast["rows"][0]["precipitation_type"]
+
+    assert served_pty() == 1
+    issued["pty"] = 3
+    clock["now"] += 59
+    assert served_pty() == 1
+    clock["now"] += 1
+    assert served_pty() == 3

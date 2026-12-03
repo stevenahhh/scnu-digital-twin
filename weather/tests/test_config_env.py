@@ -75,6 +75,16 @@ def test_defaults_fallbacks_and_numeric_parsing(config_module, monkeypatch):
     assert config.KMA_BASE_URL == "https://apis.data.go.kr"
 
 
+def test_current_observation_and_nowcast_are_cached_for_one_minute(config_module, monkeypatch):
+    monkeypatch.delenv("WEATHER_CACHE_TTL_KMA_CURRENT_S", raising=False)
+    monkeypatch.delenv("WEATHER_CACHE_TTL_KMA_NOWCAST_S", raising=False)
+
+    config = importlib.reload(config_module)
+
+    assert config.WEATHER_CACHE_TTL_KMA_CURRENT_S == 60
+    assert config.WEATHER_CACHE_TTL_KMA_NOWCAST_S == 60
+
+
 def test_airkorea_key_falls_back_only_when_unset(config_module, monkeypatch):
     monkeypatch.setenv("KMA_SERVICE_KEY", "shared-key")
     monkeypatch.setenv("AIRKOREA_SERVICE_KEY", "")

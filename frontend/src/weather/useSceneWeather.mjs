@@ -7,7 +7,8 @@ import { useSkyOverride } from "./skyOverride.mjs";
 // 화면 문구는 항상 "추정"으로 적고 "관측"이라고 적지 않는다.
 export const OPEN_METEO_URL =
   "https://api.open-meteo.com/v1/forecast?latitude=34.9700&longitude=127.4764&current=cloud_cover,precipitation,weather_code,visibility,is_day";
-export const SCENE_WEATHER_REFRESH_MS = 600000;
+// 프로젝트 피드(useWeatherFeed)와 같은 1분 주기. Open-Meteo 대체 경로도 비·눈·흐림을 1분 안에 따라간다.
+export const SCENE_WEATHER_REFRESH_MS = 60000;
 export const OPEN_METEO_TIMEOUT_MS = 8000;
 
 export const SCENE_WEATHER_SOURCE_LABELS = Object.freeze({
