@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WEATHER_API_URL } from "../simulation/utils/apiConfig";
 import { fetchEnvironment } from "./weatherFeedCore.mjs";
 
-// 하늘·비·눈 연출이 바로 따라가도록 1분마다 다시 받는다(서버가 기상청 값을 5분 캐시하므로 기상청 호출은 늘지 않는다).
+// 하늘·비·눈 연출이 바로 따라가도록 1분마다 다시 받는다. 서버도 기상청 실황·초단기예보를 1분 캐시하므로
+// 화면이 여러 개여도 기상청 호출은 1분에 한 번이다.
 const REFRESH_INTERVAL_MS = 60000;
 
 export function useWeatherFeed(baseUrl = WEATHER_API_URL) {

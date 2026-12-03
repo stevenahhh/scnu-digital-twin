@@ -15,6 +15,7 @@ import { MetricList } from "../../ui/MetricList.jsx";
 import { SectionHeader } from "../../ui/SectionHeader.jsx";
 import { StatusBadge } from "../../ui/StatusBadge.jsx";
 import { RouteEditorPanel } from "./RouteEditorPanel";
+import scenarioCatalog from "../../../../backend/simulation/data/sample_scenario.json";
 
 const SCENARIOS = [
   ["exhibition_calm", "전시 · 저위험"], ["normal", "일반"], ["morning_rush", "오전 등교"], ["rush_hour", "혼잡 시간"], ["class_change", "수업 교체"],
@@ -31,6 +32,8 @@ const TRIP_STATUS_LABEL = { moving: "이동 중", completed: "완료", waiting: 
   parked: "주차 중", queued: "진입 대기", dwelling: "체류 중", despawned: "운행 종료" };
 
 const AGENT_TYPE_LABEL = { car: "자동차", person: "보행자", scooter: "킥보드" };
+
+const sameCounts = (left, right) => right && Object.keys(AGENT_TYPE_LABEL).every((type) => left[type] === right[type]);
 
 const RISK_TONES = { danger: "danger", warning: "warning", caution: "warning", normal: "success" };
 const SHOWN_TIMELINE = 5;
@@ -233,8 +236,8 @@ function DeveloperTools({ snapshot }) {
 
 export function TrafficSafetyPanel() {
   const snapshot = useSimulationStore((state) => state);
-  const [scenario, setScenario] = useState("exhibition_calm");
-  const [counts, setCounts] = useState({ car: 2, person: 24, scooter: 2 });
+  const [scenario, setScenario] = useState(scenarioCatalog.autostart);
+  const [counts, setCounts] = useState(scenarioCatalog.scenarios[scenarioCatalog.autostart].counts);
   const [speed, setSpeed] = useState(1);
   const [eventsEnabled, setEventsEnabled] = useState(true);
   const [requestError, setRequestError] = useState(null);
@@ -256,8 +259,13 @@ export function TrafficSafetyPanel() {
     }
   };
 
+  const presetCounts = scenarioCatalog.scenarios[scenario]?.counts;
+  const usesPreset = sameCounts(counts, presetCounts);
+  const configure = () => call("/api/simulation/scenario", {
+    scenario, ...(usesPreset ? {} : { counts }), risk_events_enabled: eventsEnabled,
+  });
   const start = async () => {
-    const scenarioResult = await call("/api/simulation/scenario", { scenario, counts, risk_events_enabled: eventsEnabled });
+    const scenarioResult = await configure();
     if (!scenarioResult) return;
     await call("/api/simulation/start", {});
   };
@@ -268,7 +276,11 @@ export function TrafficSafetyPanel() {
     call("/api/simulation/speed", { multiplier });
   };
 
-  const runControl = snapshot.status === "running"
+  const pending = (snapshot.scenario && scenario !== snapshot.scenario)
+    || (snapshot.configuredCounts && !sameCounts(counts, snapshot.configuredCounts));
+  const runControl = pending && ["running", "paused"].includes(snapshot.status)
+    ? { label: "설정 적용", icon: Play, onClick: configure }
+    : snapshot.status === "running"
     ? { label: "정지", icon: Pause, onClick: () => call("/api/simulation/pause") }
     : snapshot.status === "paused"
       ? { label: "재개", icon: Play, onClick: () => call("/api/simulation/resume") }
@@ -312,7 +324,7 @@ export function TrafficSafetyPanel() {
             value={scenario}
             onValueChange={(value) => {
               setScenario(value);
-              if (value === "exhibition_calm") setCounts({ car: 2, person: 24, scooter: 2 });
+              setCounts(scenarioCatalog.scenarios[value].counts);
             }}
             options={SCENARIOS.map(([value, label]) => ({ value, label }))}
           />
@@ -354,6 +366,9 @@ export function TrafficSafetyPanel() {
               </Label>
             ))}
           </div>
+          {presetCounts && !usesPreset && (
+            <Button size="sm" variant="ghost" onClick={() => setCounts(presetCounts)}>시나리오 기본 수량 복원</Button>
+          )}
           <Label className="flex items-center gap-2 whitespace-nowrap text-caption text-ink-muted">
             <input type="checkbox" className="h-4 w-4 accent-primary" checked={eventsEnabled} onChange={(event) => setEventsEnabled(event.target.checked)} />
             위험 이벤트 생성

@@ -190,7 +190,7 @@ when empty; `weather/.env` only fills gaps. Copy `weather/.env.example` to start
 - `KMA_BASE_URL`, `AIRKOREA_BASE_URL`: origins only, default `apis.data.go.kr`.
 - `WEATHER_UPSTREAM_CONNECT_TIMEOUT_S` (3), `WEATHER_UPSTREAM_READ_TIMEOUT_S` (7),
   `WEATHER_UPSTREAM_RETRY_AFTER_S` (60).
-- `WEATHER_CACHE_TTL_KMA_CURRENT_S` (300), `WEATHER_CACHE_TTL_KMA_NOWCAST_S` (300), `WEATHER_CACHE_TTL_KMA_FORECAST_S` (3600),
+- `WEATHER_CACHE_TTL_KMA_CURRENT_S` (60), `WEATHER_CACHE_TTL_KMA_NOWCAST_S` (60), `WEATHER_CACHE_TTL_KMA_FORECAST_S` (3600),
   `WEATHER_CACHE_TTL_AIRKOREA_S` (1800), `WEATHER_CACHE_MAX_STALE_S` (10800).
 - `WEATHER_CACHE_FILE`: default `weather/data/weather-cache.json`; a relative path resolves
   against the repository root; empty disables it. A failed write is logged, never an error.
