@@ -50,6 +50,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   debugGate.on = false;
   Object.assign(panelState.current, DEFAULTS);
+  delete panelState.current.scenario;
+  delete panelState.current.configuredCounts;
   panelState.current.statistics.car_count = 0;
   panelState.current.statistics.network_coverage = {};
   delete panelState.current.statistics.network_provenance;
@@ -172,6 +174,39 @@ describe("TrafficSafetyPanel network provenance", () => {
 });
 
 describe("TrafficSafetyPanel requests", () => {
+  it("applies the selected preset to a running simulation without forwarding the old counts", async () => {
+    panelState.current.status = "running";
+    panelState.current.scenario = "exhibition_calm";
+    panelState.current.configuredCounts = { car: 2, person: 24, scooter: 2 };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TrafficSafetyPanel />);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "시나리오" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "혼잡 시간" }));
+    fireEvent.click(screen.getByRole("button", { name: "고급" }));
+    expect(screen.getByLabelText("자동차 수").value).toBe("45");
+    expect(screen.getByLabelText("보행자 수").value).toBe("140");
+    expect(screen.getByLabelText("킥보드 수").value).toBe("40");
+    fireEvent.click(screen.getByRole("button", { name: "설정 적용" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toContain("/api/simulation/scenario");
+    expect(JSON.parse(request.body)).toEqual({ scenario: "rush_hour", risk_events_enabled: true });
+  });
+
+  it("can restore a running preset or apply an explicit zero count to it", () => {
+    Object.assign(panelState.current, { status: "running", scenario: "rush_hour", configuredCounts: { car: 2, person: 24, scooter: 2 } });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TrafficSafetyPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "고급" }));
+    fireEvent.click(screen.getByRole("button", { name: "시나리오 기본 수량 복원" }));
+    expect(screen.getByLabelText("자동차 수").value).toBe("45");
+    fireEvent.change(screen.getByLabelText("자동차 수"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "설정 적용" }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).counts).toEqual({ car: 0, person: 140, scooter: 40 });
+  });
+
   it("shows Korean labels and does not start after scenario setup fails", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: false,
