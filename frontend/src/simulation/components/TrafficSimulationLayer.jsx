@@ -54,7 +54,7 @@ export function TrafficSimulationLayer({
       )) : (
         // 기본 모양은 종류·부품별 InstancedMesh로 그린다(에이전트 수와 무관한 드로우콜). renderEntity를 주면 에이전트마다 그린다.
         <InstancedTrafficAgents
-          entities={entities}
+          entityMap={entityMap}
           coordinateConfig={coordinateConfig}
           resolveHeight={resolveHeight}
           selectedAgentId={selectedAgentId}
