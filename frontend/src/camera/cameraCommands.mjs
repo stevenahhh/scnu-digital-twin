@@ -93,7 +93,11 @@ export function applyMove(controls, { position, target }) {
 
 export function zoomBy(controls, factor) {
   if (!controls) return false;
-  return applyMove(controls, { position: zoomPosition(toArray(controls.object.position), toArray(controls.target), factor) });
+  const limits = {
+    minDistance: controls.minDistance ?? ORBIT_LIMITS.minDistance,
+    maxDistance: controls.maxDistance ?? ORBIT_LIMITS.maxDistance,
+  };
+  return applyMove(controls, { position: zoomPosition(toArray(controls.object.position), toArray(controls.target), factor, limits) });
 }
 
 export function rotateBy(controls, radians) {
@@ -121,7 +125,10 @@ export function rotateDuringDrag(controls, radians) {
 
 export function panBy(controls, right, forward) {
   if (!controls) return false;
-  return applyMove(controls, panPositions(toArray(controls.object.position), toArray(controls.target), right, forward));
+  const position = toArray(controls.object.position);
+  const target = toArray(controls.target);
+  const step = Math.min(1, length(sub(position, target)) / ORBIT_LIMITS.minDistance);
+  return applyMove(controls, panPositions(position, target, right * step, forward * step));
 }
 
 // 처음 시점: 전체 시점으로 날아간다(움직임 줄이기에서는 useFlyTo가 바로 옮긴다).

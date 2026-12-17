@@ -54,6 +54,7 @@ import { WATER_ENV_INTENSITY, WATER_MATERIAL_NAME, patchWaterFresnel } from "./l
 import { clipPolygonAhead } from "./render/clipPolygon.mjs";
 import { POINTER_EXCLUDED_LAYER } from "./render/canvasLifecycle.mjs";
 import { CampusGrass } from "./render/CampusGrass";
+import { E2Worksite } from "./render/E2Worksite";
 
 // 클릭하지 않아도 카메라가 이 거리 안으로 들어오면 "가까이 간" 것으로 본다.
 // 클릭 시 자동으로 붙는 카메라 거리(D4_CAMERA_OFFSET 기준 약 94유닛)보다 살짝
@@ -255,7 +256,9 @@ function getSelectableMeta(object) {
     // 팝업·미기후 요청에 쓰는 요소 id. 대장 코드가 기존 요소와 같은 대리 노드는 그 요소(BLD_A6 등)를 쓴다.
     dataElementId:
       (proxy ? resolveProxyDataElementId(rawName, node.userData, ELEMENT_NAME_MAP) : null) ?? buildingMeta.elementId,
-    label: buildingMeta.label ?? (proxy ? node.userData.label ?? null : null),
+    label: (rawName === "BLD_SCNU_E2" && CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed)
+      ? `${node.userData.label} · 공사 중`
+      : buildingMeta.label ?? (proxy ? node.userData.label ?? null : null),
     proxy,
     // 생성기가 GLB extras에 남긴 추정 계보(새 필드). 패널의 추정 표기만 읽는다.
     heightLineage: node.userData?.heightLineage ?? null,
@@ -1405,6 +1408,7 @@ export function CityModel({
         onPointerOut={handlePointerOut}
       />
       {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <CampusGrass scene={scene} quality={quality} />}
+      {CAMPUS_MODEL_URL === CAMPUS_MODEL_URLS.detailed && <E2Worksite obscured={labelsHidden} controlsRef={controlsRef} />}
     </group>
   );
 }
